@@ -301,6 +301,55 @@ run([
   ],
 
   [
+    "parseModelsPage skips retired/ended history rows (5-cell shape) and notes them",
+    () => {
+      // Live shape since 2026-12-04: retired models render as
+      // Model | Context | served span | status badge | successor link / "—".
+      // No rates, no Caps cell — history only, so the row enriches nothing.
+      const html = `<table>
+<tr><th>Model</th><th>Context</th><th>Input</th><th>Output</th><th>Cache read</th><th>Cache write</th><th>Caps</th></tr>
+<tr>
+<td><a href="/models/step-5-preview">Step 5 Preview</a></td>
+<td><span>1M</span></td>
+<td colSpan="2"><span>Sep 20 – Nov 30, 2026</span></td>
+<td><span>Retired</span></td>
+<td><a href="/models/step-5">Step 5 →</a></td>
+</tr>
+<tr>
+<td><a href="/models/gpt-6-astra">GPT-6 Astra</a></td>
+<td><span>1.1M</span></td>
+<td><span>$10.00</span></td><td><span>$50.00</span></td><td><span>$1.00</span></td><td><span>$12.50</span></td>
+<td><button type="button" aria-label="Capabilities: Text input, Vision, Reasoning"></button></td>
+</tr>
+</table>`
+      const { rows, notes } = parseModelsPage(html)
+      assertEqual(rows.length, 1, "the history row must not become an enrichment row")
+      assertEqual(rows[0].slug, "gpt-6-astra")
+      assert(
+        notes.some(
+          (n) => n.includes("skipped 1 retired/history row") && n.includes("Step 5 Preview"),
+        ),
+        `expected a history-row skip note, got: ${notes.join(" | ")}`,
+      )
+    },
+  ],
+
+  [
+    "a 5-cell row that is not the history shape still fails loudly (column drop, not history)",
+    () => {
+      // A genuine active-row column drop (Caps gone, row is
+      // Model | Context | Input | Output | Cache read) must never be
+      // mistaken for the retired-row shape and silently skipped.
+      const html = `<table><tr>
+<td><a href="/models/gpt-6-astra">GPT-6 Astra</a></td>
+<td><span>1.1M</span></td>
+<td><span>$10.00</span></td><td><span>$50.00</span></td><td><span>$1.00</span></td>
+</tr></table>`
+      throws(() => parseModelsPage(html), /has 5 cells, expected 7/)
+    },
+  ],
+
+  [
     "parseModelsPage fails loudly when no table or no model rows exist",
     () => {
       throws(() => parseModelsPage("<html><body></body></html>"), /no table found/)
@@ -370,8 +419,9 @@ run([
     async () => {
       // Upstream value moves must surface as refresh diffs, never red
       // tests — so this asserts *shape* over the real captured page, not
-      // values: rows parse with the full 8-cell shape, the Caps bits are
-      // within the four combos, and slugs known to the pinned map resolve.
+      // values: active rows parse with the 7-cell shape (retired rows in the
+      // 5-cell history shape are skipped), the Caps bits are within the four
+      // combos, and slugs known to the pinned map resolve.
       // A NEW slug (upstream added a model after the map was pinned) is
       // reported as a pending note, not a failure — enrichment must never
       // block shipping (#129); the map gains the entry on the next pin.

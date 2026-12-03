@@ -8,9 +8,9 @@
 // `npm run refresh:snapshot`.
 
 export const FACTS_SOURCE_URL = "https://api.commandcode.ai/provider/v1/models?view=client"
-export const FACTS_CATALOG_VERSION = "014c3c66b8e861ba208656b17c5d94690aeebf4c3cafe70d08316e58a7f4937e"
-export const FACTS_PACKAGE_VERSION = "1.93.2"
-export const FACTS_LAST_REFRESHED = "2026-11-23"
+export const FACTS_CATALOG_VERSION = "d148d3281dba97722b8d7febe8182d681e0f509fe3c31d65a00f545829b8b377"
+export const FACTS_PACKAGE_VERSION = "1.94.0"
+export const FACTS_LAST_REFRESHED = "2026-12-03"
 
 export const MODEL_EFFORTS: Readonly<Record<string, readonly string[]>> = {
   "claude-sonnet-5-5": ["low","medium","high","xhigh","max"],
@@ -49,8 +49,10 @@ export const MODEL_EFFORTS: Readonly<Record<string, readonly string[]>> = {
   "moonshotai/Kimi-K3": ["low","high","max"],
   "z-ai/glm-5.3-flash": ["low","high","max"],
   "z-ai/glm-5.3-flashx": ["low","high","max"],
+  "zai-org/GLM-5.4": ["low","high","max"],
   "zai-org/GLM-5.3": ["low","high","max"],
   "zai-org/GLM-5.2": ["high","max"],
+  "minimax/minimax-m4": ["low","medium","high","xhigh","max"],
   "minimax/minimax-m3.1-flash": ["low","medium","high","xhigh","max"],
   "MiniMaxAI/MiniMax-M3": ["low","medium","high"],
   "Qwen/Qwen4-Max": ["low","high","xhigh"],
@@ -60,7 +62,7 @@ export const MODEL_EFFORTS: Readonly<Record<string, readonly string[]>> = {
   "Qwen/Qwen3.8-Max": ["low","medium","xhigh"],
   "Qwen/Qwen3.8-27B": ["low","medium","xhigh"],
   "Qwen/Qwen3.8-Flash": ["low","medium","xhigh"],
-  "stepfun/Step-5-Preview": ["low","medium","high"],
+  "stepfun/Step-5": ["low","medium","high","xhigh","max"],
   "tencent/hy4": ["low","medium","high"],
   "tencent/hy4-flash": ["high"],
   "tencent/hy4-preview": ["low","medium","high"],
@@ -91,6 +93,7 @@ export const MODEL_EFFORTS: Readonly<Record<string, readonly string[]>> = {
   "xai/grok-4.6": ["low","medium","high","xhigh"],
   "xai/grok-4.7": ["low","medium","high","xhigh"],
   "mistral/mistral-large-4": ["low","medium","high"],
+  "amazon/ergo-1.0": ["low","medium","high","xhigh","max"],
 }
 
 export const MODEL_COSTS: Readonly<
@@ -137,11 +140,13 @@ export const MODEL_COSTS: Readonly<
   "moonshotai/Kimi-K2.5": { input: 0.6, output: 3, cacheRead: 0.1, cacheWrite: 0 },
   "z-ai/glm-5.3-flash": { input: 0.15, output: 0.5, cacheRead: 0.03, cacheWrite: 0 },
   "z-ai/glm-5.3-flashx": { input: 0.37, output: 1.25, cacheRead: 0.075, cacheWrite: 0 },
+  "zai-org/GLM-5.4": { input: 1.4, output: 4.4, cacheRead: 0.26, cacheWrite: 0 },
   "zai-org/GLM-5.3": { input: 1.4, output: 4.4, cacheRead: 0.26, cacheWrite: 0 },
   "zai-org/GLM-5.2": { input: 1.4, output: 4.4, cacheRead: 0.26, cacheWrite: 0 },
   "zai-org/GLM-5.2-Fast": { input: 3, output: 10.25, cacheRead: 0.5, cacheWrite: 0 },
   "zai-org/GLM-5.1": { input: 1.4, output: 4.4, cacheRead: 0.26, cacheWrite: 0 },
   "zai-org/GLM-5": { input: 1, output: 3.2, cacheRead: 0.2, cacheWrite: 0 },
+  "minimax/minimax-m4": { input: 0.8, output: 3.1, cacheRead: 0.05, cacheWrite: 0 },
   "minimax/minimax-m3.1-flash": { input: 0.15, output: 0.6, cacheRead: 0.015, cacheWrite: 0 },
   "MiniMaxAI/MiniMax-M3": { input: 0.3, output: 1.2, cacheRead: 0.06, cacheWrite: 0 },
   "MiniMaxAI/MiniMax-M2.7": { input: 0.3, output: 1.2, cacheRead: 0.06, cacheWrite: 0 },
@@ -163,7 +168,7 @@ export const MODEL_COSTS: Readonly<
   "Qwen/Qwen3.6-Max-Preview": { input: 1.3, output: 7.8, cacheRead: 0.26, cacheWrite: 1.63 },
   "Qwen/Qwen3.6-Plus": { input: 0.5, output: 3, cacheRead: 0.1, cacheWrite: 0 },
   "meituan/LongCat-2.0": { input: 0.3, output: 1.2, cacheRead: 0.006, cacheWrite: 0 },
-  "stepfun/Step-5-Preview": { input: 1, output: 2.7, cacheRead: 0.05, cacheWrite: 0 },
+  "stepfun/Step-5": { input: 1, output: 2.7, cacheRead: 0.1, cacheWrite: 0 },
   "stepfun/Step-3.7-Flash": { input: 0.2, output: 1.15, cacheRead: 0.04, cacheWrite: 0 },
   "stepfun/Step-3.5-Flash": { input: 0.09, output: 0.3, cacheRead: 0.02, cacheWrite: 0 },
   "tencent/hy3-paid": { input: 0.14, output: 0.58, cacheRead: 0.035, cacheWrite: 0 },
@@ -201,6 +206,7 @@ export const MODEL_COSTS: Readonly<
   "xai/grok-4.6": { input: 2, output: 6, cacheRead: 0.5, cacheWrite: 0 },
   "xai/grok-4.7": { input: 2, output: 6, cacheRead: 0.5, cacheWrite: 0 },
   "mistral/mistral-large-4": { input: 1.36, output: 4.18, cacheRead: 0.14, cacheWrite: 0 },
+  "amazon/ergo-1.0": { input: 1, output: 3, cacheRead: 0.03, cacheWrite: 1.25 },
 }
 
 export const MODEL_INPUT_MODALITIES: Readonly<
@@ -244,6 +250,8 @@ export const MODEL_INPUT_MODALITIES: Readonly<
   "moonshotai/Kimi-K2.5": ["text","image"],
   "z-ai/glm-5.3-flash": ["text","image"],
   "z-ai/glm-5.3-flashx": ["text","image"],
+  "zai-org/GLM-5.4": ["text","image"],
+  "minimax/minimax-m4": ["text","image"],
   "minimax/minimax-m3.1-flash": ["text","image"],
   "MiniMaxAI/MiniMax-M3": ["text","image"],
   "ornith/ornith-1.5-122b": ["text","image"],
@@ -260,7 +268,7 @@ export const MODEL_INPUT_MODALITIES: Readonly<
   "Qwen/Qwen3.7-Plus": ["text","image"],
   "Qwen/Qwen3.7-Flash": ["text","image"],
   "Qwen/Qwen3.6-Plus": ["text","image"],
-  "stepfun/Step-5-Preview": ["text","image"],
+  "stepfun/Step-5": ["text","image"],
   "stepfun/Step-3.7-Flash": ["text","image"],
   "tencent/hy4": ["text","image"],
   "tencent/hy4-flash": ["text","image"],
