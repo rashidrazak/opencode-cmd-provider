@@ -20,7 +20,7 @@ export const CLASSIFICATION_SOURCE_URLS: ReadonlyArray<string> = [
   "https://commandcode.ai/docs/plans/pro",
 ]
 
-export const CLASSIFICATION_LAST_REFRESHED = "2026-11-23"
+export const CLASSIFICATION_LAST_REFRESHED = "2026-12-03"
 
 // Active capability overrides. Empty = upstream data is truth.
 // Every entry requires a written justification naming the upstream
@@ -36,6 +36,7 @@ export const MODEL_REASONING_PENDING: ReadonlyArray<string> = [
 ]
 
 export const MODEL_REASONING_CAPABILITY: Readonly<Record<string, boolean>> = {
+  "amazon/ergo-1.0": true,
   "claude-fable-5": true,
   "claude-fable-5-1": true,
   "claude-fable-5-2": true,
@@ -90,6 +91,7 @@ export const MODEL_REASONING_CAPABILITY: Readonly<Record<string, boolean>> = {
   "meta/muse-spark-open": true,
   "meta/muse-wonder-1.0": true,
   "minimax/minimax-m3.1-flash": true,
+  "minimax/minimax-m4": true,
   "MiniMaxAI/MiniMax-M2.5": false,
   "MiniMaxAI/MiniMax-M2.7": false,
   "MiniMaxAI/MiniMax-M3": true,
@@ -120,7 +122,7 @@ export const MODEL_REASONING_CAPABILITY: Readonly<Record<string, boolean>> = {
   "stealth/glyph-cluster:free": true,
   "stepfun/Step-3.5-Flash": true,
   "stepfun/Step-3.7-Flash": true,
-  "stepfun/Step-5-Preview": true,
+  "stepfun/Step-5": true,
   "tencent/hy3-paid": true,
   "tencent/hy4": true,
   "tencent/hy4-flash": true,
@@ -141,4 +143,5 @@ export const MODEL_REASONING_CAPABILITY: Readonly<Record<string, boolean>> = {
   "zai-org/GLM-5.2": true,
   "zai-org/GLM-5.2-Fast": false,
   "zai-org/GLM-5.3": true,
+  "zai-org/GLM-5.4": true,
 }

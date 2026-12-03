@@ -24,9 +24,14 @@
 // Cell grammar (verified against the live page 2026-11-18; upstream
 // dropped the Tok/s column between the 2026-09-26 and 2026-09-28 captures,
 // then the Intelligence column by 2026-11-18 — the table is 7 cells now,
-// with the rates and Caps one left of the 8-cell layout):
+// with the rates and Caps one left of the 8-cell layout). Retired/ended
+// models render as a 5-cell history row (verified live 2026-12-04):
 //   - header: Model | Context | Input | Output | Cache read | Cache write |
 //     Caps
+//   - history row: Model | Context | served span | status badge | successor
+//     link or "—" — no rates and no Caps cell, so it carries no enrichment
+//     and is skipped (never an error). Matched structurally below so a
+//     genuine 7→5 column drop still fails loudly.
 //   - name cell: `<a href="/models/<slug>">Name</a>` — extract the clean
 //     display name from the link text ONLY (discount badges, off-peak
 //     notes and deal markers live in sibling elements of the cell and are
@@ -121,6 +126,32 @@ function cleanText(cell) {
 }
 
 /**
+ * Recognizes the retired/ended-model history row shape (live 2026-12-04):
+ * Model | Context | served span | status badge | successor link (or "—").
+ * These rows carry no rates and no Caps cell — they are timeline history,
+ * not enrichment — so `parseModelsPage` skips them. The match is structural
+ * on purpose: a genuine active-row column drop (say, Caps disappearing
+ * leaves `Model | Context | Input | Output | Cache read`) does not carry a
+ * dated span + status badge and still falls through to the loud cell-count
+ * failure. The status text itself is upstream-owned, so it is not pinned;
+ * new status labels ("Revealed") must not go red.
+ */
+function isHistoryRow(cells) {
+  if (cells.length !== 5) return false
+  const context = cleanText(cells[1])
+  const span = cleanText(cells[2])
+  const status = cleanText(cells[3])
+  const successor = cells[4]
+  return (
+    (context === "—" || context === "-" || /^[0-9.]+[KM]$/.test(context)) &&
+    /[–-]/.test(span) &&
+    /\b(?:19|20)\d{2}\b/.test(span) &&
+    status.length > 0 &&
+    (successor.includes('href="/models/') || cleanText(successor) === "—")
+  )
+}
+
+/**
  * Parses the models page index table.
  *
  * @param {string} html
@@ -136,6 +167,7 @@ export function parseModelsPage(html) {
   if (!table) throw new Error("could not parse models page: no table found")
   const rows = []
   const notes = []
+  const historyRows = []
   let seenHeader = false
   for (const rowMatch of table[0].matchAll(ROW_RE)) {
     const cells = [...rowMatch[1].matchAll(CELL_RE)].map((c) => c[1])
@@ -153,14 +185,18 @@ export function parseModelsPage(html) {
         `could not parse models page: a row after the header has no model link (${cleanText(nameCell).slice(0, 60) || "<empty name cell>"})`,
       )
     }
+    const slug = href[1]
+    const link = nameCell.match(NAME_LINK_RE)
+    const name = link ? cleanText(link[1]) : cleanText(nameCell)
     if (cells.length < 7) {
+      if (isHistoryRow(cells)) {
+        historyRows.push({ name, slug })
+        continue
+      }
       throw new Error(
         `could not parse models page: row for "${cleanText(nameCell).slice(0, 60)}" has ${cells.length} cells, expected 7`,
       )
     }
-    const slug = href[1]
-    const link = nameCell.match(NAME_LINK_RE)
-    const name = link ? cleanText(link[1]) : cleanText(nameCell)
     const contextRaw = cleanText(cells[1])
     const context = contextRaw === "—" || contextRaw === "-" ? null : contextRaw
     const capsLabel = cells[6].match(/aria-label="([^"]+)"/)?.[1]
@@ -216,6 +252,12 @@ export function parseModelsPage(html) {
       offPeak: offPeakNote !== undefined,
     })
   }
+  if (historyRows.length > 0) {
+    notes.push(
+      `models-page: skipped ${historyRows.length} retired/history row(s) with no rates or Caps: ` +
+        historyRows.map((row) => row.name).join(", "),
+    )
+  }
   if (rows.length === 0) {
     throw new Error("could not parse models page: no model rows found")
   }
@@ -245,7 +287,7 @@ export function parseModelsPage(html) {
  *   - `claude-haiku-4-5`  → `claude-haiku-4-5-20251001` (date suffix);
  *   - `qwen3-8-max-0902`  → `Qwen/Qwen3.8-Max-0902` (vendor prefix + date);
  *   - `tencent-hy3`       → `tencent/hy3-paid` (vendor prefix + paid);
- *   - `laguna-s-2-1-free` → `poolside/laguna-s-2.1-free` (vendor + free suffix);
+ *   - `flint-v1-0-free`   → `recursive/flint-v1.0:free` (vendor + free suffix);
  *   - `minimax-m3`        → `MiniMaxAI/MiniMax-M3` (vendor prefix).
  */
 export const SLUG_TO_SNAPSHOT_ID = {
@@ -257,6 +299,9 @@ export const SLUG_TO_SNAPSHOT_ID = {
   "gpt-6-sol": "gpt-6-sol",
   "gpt-6-1-sol": "gpt-6.1-sol",
   "gpt-6-1-terra": "gpt-6.1-terra",
+  "gpt-6-2-astra": "gpt-6.2-astra",
+  "gpt-6-2-sol": "gpt-6.2-sol",
+  "claude-fable-5-2": "claude-fable-5-2",
   "claude-fable-5-1": "claude-fable-5-1",
   "claude-fable-5": "claude-fable-5",
   "claude-opus-5-5": "claude-opus-5-5",
@@ -273,8 +318,10 @@ export const SLUG_TO_SNAPSHOT_ID = {
   "deepseek-v4-1-flash": "deepseek/deepseek-v4.1-flash",
   "claude-haiku-4-5": "claude-haiku-4-5-20251001",
   "claude-haiku-5-5": "claude-haiku-5-5",
-  "beam-free": "reflection/beam:free",
   "deepseek-v4-1-flash-fast": "deepseek/deepseek-v4.1-flash-fast",
+  "deepseek-v4-1-flash-ultrafast": "deepseek/deepseek-v4.1-flash-ultrafast",
+  "ergo-1-0": "amazon/ergo-1.0",
+  "flint-v1-0-free": "recursive/flint-v1.0:free",
   "fugu-ultra": "sakana/fugu-ultra",
   "gemini-3-1-flash-lite": "google/gemini-3.1-flash-lite",
   "gemini-3-5-flash": "google/gemini-3.5-flash",
@@ -283,6 +330,8 @@ export const SLUG_TO_SNAPSHOT_ID = {
   "gemini-3-7-flash": "google/gemini-3.7-flash",
   "gemini-3-8-flash": "google/gemini-3.8-flash",
   "gemini-4-argon": "google/gemini-4-argon",
+  "gemini-4-carbon": "google/gemini-4-carbon",
+  "gemini-4-neon": "google/gemini-4-neon",
   "glm-5": "zai-org/GLM-5",
   "glm-5-1": "zai-org/GLM-5.1",
   "glm-5-2": "zai-org/GLM-5.2",
@@ -290,6 +339,7 @@ export const SLUG_TO_SNAPSHOT_ID = {
   "glm-5-3": "zai-org/GLM-5.3",
   "glm-5-3-flash": "z-ai/glm-5.3-flash",
   "glm-5-3-flashx": "z-ai/glm-5.3-flashx",
+  "glm-5-4": "zai-org/GLM-5.4",
   "glyph-cluster-free": "stealth/glyph-cluster:free",
   "gpt-5-3-codex": "gpt-5.3-codex",
   "gpt-5-4": "gpt-5.4",
@@ -301,8 +351,11 @@ export const SLUG_TO_SNAPSHOT_ID = {
   "grok-4-5": "xai/grok-4.5",
   "grok-4-6": "xai/grok-4.6",
   "grok-4-7": "xai/grok-4.7",
+  hy4: "tencent/hy4",
+  "hy4-flash": "tencent/hy4-flash",
   "hy4-preview": "tencent/hy4-preview",
   inkling: "thinkingmachines/inkling",
+  "inkling-2-mini": "thinkingmachines/inkling-2-mini",
   "inkling-small": "thinkingmachines/inkling-small",
   "kimi-k2-5": "moonshotai/Kimi-K2.5",
   "kimi-k2-6": "moonshotai/Kimi-K2.6",
@@ -310,8 +363,8 @@ export const SLUG_TO_SNAPSHOT_ID = {
   "kimi-k2-7-code-highspeed": "moonshotai/Kimi-K2.7-Code-Highspeed",
   "kimi-k3": "moonshotai/Kimi-K3",
   "kimi-k3-1-pro": "moonshotai/Kimi-K3.1-Pro",
-  "laguna-s-2-1-free": "poolside/laguna-s-2.1-free",
   "ling-3-1-flash": "inclusionai/ling-3.1-flash",
+  "ling-3-1-flash-1019": "inclusionai/ling-3.1-flash-1019",
   "longcat-2-0": "meituan/LongCat-2.0",
   "mimo-v2-6-flash": "xiaomi/mimo-v2.6-flash",
   "mimo-v2-6-pro": "xiaomi/mimo-v2.6-pro",
@@ -320,7 +373,9 @@ export const SLUG_TO_SNAPSHOT_ID = {
   "minimax-m2-7": "MiniMaxAI/MiniMax-M2.7",
   "minimax-m3": "MiniMaxAI/MiniMax-M3",
   "minimax-m3-1-flash": "minimax/minimax-m3.1-flash",
+  "minimax-m4": "minimax/minimax-m4",
   "mistral-large-4": "mistral/mistral-large-4",
+  "muse-ember": "meta/muse-ember",
   "muse-spark-1-1": "meta/muse-spark-1.1",
   "muse-spark-1-2": "meta/muse-spark-1.2",
   "muse-spark-1-2-contributor": "meta/muse-spark-1.2-contributor",
@@ -342,9 +397,10 @@ export const SLUG_TO_SNAPSHOT_ID = {
   "qwen3-8-max-0902": "Qwen/Qwen3.8-Max-0902",
   "qwen3-8-max-prime": "Qwen/Qwen3.8-Max-Prime",
   "qwen3-8-omni-flash": "Qwen/Qwen3.8-Omni-Flash",
+  "qwen4-max": "Qwen/Qwen4-Max",
   "step-3-5-flash": "stepfun/Step-3.5-Flash",
   "step-3-7-flash": "stepfun/Step-3.7-Flash",
-  "step-5-preview": "stepfun/Step-5-Preview",
+  "step-5": "stepfun/Step-5",
   "tencent-hy3": "tencent/hy3-paid",
 }
 

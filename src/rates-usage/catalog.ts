@@ -50,6 +50,7 @@ export interface ModelDeals {
 }
 
 export const MODEL_DEALS: Readonly<Record<string, ModelDeals>> = {
+  "amazon/ergo-1.0": { tier: "opensource", free: false, allowance: {"goat":20,"pro":30} },
   "claude-fable-5": { tier: "premium", benchmark: {"intelligence":49.6}, free: false, allowance: {"goat":20,"pro":20} },
   "claude-fable-5-1": { tier: "premium", benchmark: {"intelligence":53.4}, free: false, allowance: {"goat":20,"pro":20} },
   "claude-fable-5-2": { tier: "premium", free: false, allowance: {"goat":20,"pro":20} },
@@ -104,6 +105,7 @@ export const MODEL_DEALS: Readonly<Record<string, ModelDeals>> = {
   "meta/muse-spark-open": { tier: "opensource", benchmark: {"intelligence":38.9}, free: false, allowance: {"goat":20,"pro":30} },
   "meta/muse-wonder-1.0": { tier: "premium", benchmark: {"intelligence":52.4}, free: false, allowance: {"goat":20,"pro":20} },
   "minimax/minimax-m3.1-flash": { tier: "opensource", benchmark: {"intelligence":42.7}, free: false, allowance: {"goat":20,"pro":30} },
+  "minimax/minimax-m4": { tier: "opensource", free: false, allowance: {"goat":20,"pro":30} },
   "MiniMaxAI/MiniMax-M2.5": { tier: "opensource", benchmark: {"intelligence":22.8}, free: false, allowance: {"goat":20,"pro":30} },
   "MiniMaxAI/MiniMax-M2.7": { tier: "opensource", benchmark: {"intelligence":22.8}, free: false, allowance: {"goat":20,"pro":30} },
   "MiniMaxAI/MiniMax-M3": { tier: "opensource", discount: {"pct":50}, was: {"input":0.6,"output":2.4,"cacheRead":0.12}, now: {"input":0.3,"output":1.2,"cacheRead":0.06}, benchmark: {"intelligence":29.2}, free: false, allowance: {"goat":47,"pro":57} },
@@ -134,7 +136,7 @@ export const MODEL_DEALS: Readonly<Record<string, ModelDeals>> = {
   "stealth/glyph-cluster:free": { tier: "opensource", free: true },
   "stepfun/Step-3.5-Flash": { tier: "opensource", benchmark: {"intelligence":17}, free: false, allowance: {"goat":20,"pro":30} },
   "stepfun/Step-3.7-Flash": { tier: "opensource", benchmark: {"intelligence":19.5}, free: false, allowance: {"goat":20,"pro":30} },
-  "stepfun/Step-5-Preview": { tier: "opensource", benchmark: {"intelligence":43.7}, free: false, allowance: {"goat":20,"pro":30} },
+  "stepfun/Step-5": { tier: "opensource", free: false, allowance: {"goat":20,"pro":30} },
   "tencent/hy3-paid": { tier: "opensource", benchmark: {"intelligence":25.3}, free: false, allowance: {"goat":70,"pro":80} },
   "tencent/hy4": { tier: "opensource", free: false, allowance: {"goat":20,"pro":30} },
   "tencent/hy4-flash": { tier: "opensource", free: false, allowance: {"goat":15,"pro":25} },
@@ -155,6 +157,7 @@ export const MODEL_DEALS: Readonly<Record<string, ModelDeals>> = {
   "zai-org/GLM-5.2": { tier: "opensource", benchmark: {"intelligence":33.7}, free: false, allowance: {"goat":70,"pro":80} },
   "zai-org/GLM-5.2-Fast": { tier: "opensource", free: false, allowance: {"goat":20,"pro":30} },
   "zai-org/GLM-5.3": { tier: "opensource", benchmark: {"intelligence":44.8}, free: false, allowance: {"goat":70,"pro":80} },
+  "zai-org/GLM-5.4": { tier: "opensource", free: false, allowance: {"goat":15,"pro":25} },
 }
 
 export const PLAN_CATALOG: Readonly<Record<PlanId, PlanInfo>> = {
@@ -178,5 +181,5 @@ export const PLAN_CATALOG: Readonly<Record<PlanId, PlanInfo>> = {
 }
 
 export const DEAL_SOURCE_URL = "https://commandcode.ai/docs/resources/pricing-limits"
-export const DEAL_LAST_REFRESHED = "2026-11-23"
+export const DEAL_LAST_REFRESHED = "2026-12-03"
 export const DEAL_PACKAGE_VERSION = "docs"
