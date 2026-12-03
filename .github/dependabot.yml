@@ -27,6 +27,14 @@ updates:
     # guards.)
     ignore:
       - dependency-name: "zod"
+      # `solid-js` 2.x is blocked upstream: `@opentui/solid` (0.9.10 through
+      # 0.9.13) still peers on `^1.9.12` and pins `babel-preset-solid@1.9.16`,
+      # and the desktop host shares its single solid-js runtime (ADR-0025).
+      # Ignore the major until both move; minor/patch updates still ride the
+      # group. Revisit with issue #366.
+      - dependency-name: "solid-js"
+        update-types:
+          - "version-update:semver-major"
 
   # Third-party Actions are pinned to immutable commit SHAs in the workflows;
   # without these updates a pinned Action never receives upstream patches.
