@@ -13,6 +13,12 @@
 // Dependabot group), never widen it, and a dependency with any exact
 // requirement stays exact and stays ignored.
 //
+// Dependabot config follows the same split: an exactly-pinned dependency is
+// ignored outright, while a narrowed range rides with the group. A
+// `version-update:semver-major` ignore is the one scoped exception — it leaves
+// minor/patch bumps in the group and is used while an upstream peer blocks the
+// major (solid-js 2 until @opentui/solid widens its peer).
+//
 // The failure mode is concrete, not theoretical: Dependabot's
 // `npm-minor-and-patch` group (PR #157) raised `solid-js` to 1.9.15 while
 // upstream pinned 1.9.12, and let `zod` float to 4.6.2, which red the CI job
@@ -104,6 +110,54 @@ function requirementsFor(dep: string): Requirement[] {
     }
   }
   return requirements
+}
+
+interface IgnoreRule {
+  readonly dependency: string
+  readonly body: string
+}
+
+/**
+ * The `ignore:` entries in .github/dependabot.yml, as (dependency, scoped
+ * body) pairs. Kept regex-based: the gate must not grow a YAML dependency for
+ * one config read. The shape read here is the one Dependabot accepts — a
+ * `- dependency-name:` item optionally followed by deeper-indented
+ * `update-types:` / `versions:` lines.
+ */
+function ignoreRules(config: string): IgnoreRule[] {
+  const lines = config.split(/\r?\n/)
+  const rules: IgnoreRule[] = []
+  for (let index = 0; index < lines.length; index++) {
+    const match = /^(\s*)-\s*dependency-name:\s*["']?([^"']+?)["']?\s*$/.exec(lines[index])
+    if (!match) continue
+    const itemIndent = match[1].length
+    const body: string[] = []
+    for (let next = index + 1; next < lines.length; next++) {
+      const line = lines[next]
+      if (line.trim() === "") continue
+      const indent = /^\s*/.exec(line)?.[0].length ?? 0
+      if (indent <= itemIndent) break
+      body.push(line.trim())
+    }
+    rules.push({ dependency: match[2], body: body.join("\n") })
+  }
+  return rules
+}
+
+/**
+ * A scoped ignore that blocks only major updates. This is the one ignore a
+ * ranged coupling may carry: it leaves the group's minor/patch bumps alone,
+ * and it is the shape used while an upstream peer blocks a major (solid-js 2
+ * until @opentui/solid widens its peer). `versions:` scopes and any
+ * minor/patch update-type are rejected — the gate has not been taught those
+ * shapes, and they would silently disable the weekly group.
+ */
+function isMajorOnlyIgnore(rule: IgnoreRule): boolean {
+  if (/^versions:/m.test(rule.body)) return false
+  const types = [
+    ...rule.body.matchAll(/^\s*-\s*["']?(version-update:semver-[a-z]+)["']?\s*$/gm),
+  ].map((match) => match[1])
+  return types.length > 0 && types.every((type) => type === "version-update:semver-major")
 }
 
 type Version = readonly [number, number, number]
@@ -215,29 +269,62 @@ run([
     },
   ]),
   [
-    "Dependabot still ignores the exactly-pinned dependencies",
+    "Dependabot ignores exactly-pinned dependencies, and only majors for ranged ones",
     () => {
       const config = readFileSync(new URL("../.github/dependabot.yml", import.meta.url), "utf-8")
+      const rules = ignoreRules(config)
       for (const coupling of COUPLINGS) {
         const exact = requirementsFor(coupling.dep).some(
           ({ range }) => parseRange(range)?.kind === "exact",
         )
-        const ignored = new RegExp(
-          `-\\s*dependency-name:\\s*["']?${coupling.dep}["']?\\s*$`,
-          "m",
-        ).test(config)
+        const rule = rules.find((entry) => entry.dependency === coupling.dep)
         if (exact) {
           assert(
-            ignored,
+            rule !== undefined,
             `.github/dependabot.yml no longer ignores ${coupling.dep} — the weekly group PR would bump a package the tree pins exactly, and ${coupling.drift}`,
           )
-        } else {
           assert(
-            !ignored,
-            `.github/dependabot.yml still ignores ${coupling.dep}, but every requirement is a range we narrow and Dependabot may bump it inside the group — drop the stale ignore rule`,
+            !isMajorOnlyIgnore(rule),
+            `.github/dependabot.yml only ignores majors for ${coupling.dep}, but the tree pins it exactly — every update must be ignored, and ${coupling.drift}`,
+          )
+        } else if (rule !== undefined) {
+          assert(
+            isMajorOnlyIgnore(rule),
+            `.github/dependabot.yml ignores ${coupling.dep}, but every requirement is a range we narrow — only a version-update:semver-major ignore is allowed, because the weekly group must still bump minor/patch. ${coupling.drift}`,
           )
         }
       }
+    },
+  ],
+  [
+    "the Dependabot ignore gate tells a major-only scope from an unscoped pin",
+    () => {
+      const scoped = ignoreRules(
+        [
+          "ignore:",
+          '  - dependency-name: "solid-js"',
+          "    update-types:",
+          '      - "version-update:semver-major"',
+        ].join("\n"),
+      )
+      assertEqual(scoped.length, 1)
+      assertEqual(scoped[0].dependency, "solid-js")
+      assert(isMajorOnlyIgnore(scoped[0]), "a semver-major scope must read as major-only")
+      const unscoped = ignoreRules(["ignore:", '  - dependency-name: "solid-js"'].join("\n"))
+      assert(!isMajorOnlyIgnore(unscoped[0]), "an unscoped ignore is not major-only")
+      const minor = ignoreRules(
+        [
+          "ignore:",
+          '  - dependency-name: "solid-js"',
+          "    update-types:",
+          '      - "version-update:semver-minor"',
+        ].join("\n"),
+      )
+      assert(!isMajorOnlyIgnore(minor[0]), "a minor scope would block the group and must not pass")
+      const versions = ignoreRules(
+        ["ignore:", '  - dependency-name: "solid-js"', '    versions: ["2.x"]'].join("\n"),
+      )
+      assert(!isMajorOnlyIgnore(versions[0]), "a versions scope is a shape the gate has not learnt")
     },
   ],
   [
