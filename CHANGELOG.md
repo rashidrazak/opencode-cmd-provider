@@ -1,3 +1,44 @@
+## 2.4.3 - 2026-12-04
+
+Two catalog refreshes
+([#364](https://github.com/rashidrazak/opencode-cmd-provider/pull/364),
+[#369](https://github.com/rashidrazak/opencode-cmd-provider/pull/369)) bring
+six new models and retire the Step 5 Preview id, alongside a models-page
+parser fix and the weekly dependency updates.
+
+### Model catalog
+
+- Catalog version `87b0787…` (`command-code@1.94.0`); 111 models ship, up
+  from 105.
+- **Added:** GLM-5.4, MiniMax M4, Ergo 1.0, Inkling 2 Small, Beam 1.0
+  Contributor (free), and SubQ Savant 1.4 (4M context).
+- **Renamed:** Step 5 Preview (`stepfun/Step-5-Preview`) is now Step 5
+  (`stepfun/Step-5`), with `xhigh`/`max` efforts and a $0.10/M cache-read
+  rate. Sessions or configs pinned to the old id need to select Step 5.
+- Reasoning classification and the Deals catalog were refreshed alongside:
+  the six new models are classified, and their tiers/allowances ship.
+
+### Fixes
+
+- **Models-page parser handles the retired-model timeline**
+  ([#364](https://github.com/rashidrazak/opencode-cmd-provider/pull/364)):
+  upstream now renders retired/ended models as a 5-cell history row; the
+  parser recognizes and skips that shape instead of aborting the refresh,
+  while an active row losing columns still fails loudly.
+- **Models-page slug map re-pinned** for the new models, so their page
+  evidence (reasoning Caps, rate fallback) resolves.
+
+### Dependencies
+
+- npm minor/patch group
+  ([#365](https://github.com/rashidrazak/opencode-cmd-provider/pull/365),
+  [#368](https://github.com/rashidrazak/opencode-cmd-provider/pull/368)):
+  `@ai-sdk/provider` 4.0.39, `@opentui/core` and `@opentui/solid` 0.9.10,
+  `@types/node` 26.6.11, `secretlint` 14.1.0, `vite` 8.4.0,
+  `vite-plugin-solid` 2.11.17, and `solid-js` 1.9.20. `solid-js` majors stay
+  paused until `@opentui/solid` supports 2.x
+  ([#366](https://github.com/rashidrazak/opencode-cmd-provider/issues/366)).
+
 ## 2.4.2 - 2026-11-23
 
 ### Model catalog
