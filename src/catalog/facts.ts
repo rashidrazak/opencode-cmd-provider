@@ -8,7 +8,7 @@
 // `npm run refresh:snapshot`.
 
 export const FACTS_SOURCE_URL = "https://api.commandcode.ai/provider/v1/models?view=client"
-export const FACTS_CATALOG_VERSION = "d148d3281dba97722b8d7febe8182d681e0f509fe3c31d65a00f545829b8b377"
+export const FACTS_CATALOG_VERSION = "87b07873b8a72c369f9068a96ef7bfd7047a3733d9dffcdc7558c209de3cca33"
 export const FACTS_PACKAGE_VERSION = "1.94.0"
 export const FACTS_LAST_REFRESHED = "2026-12-03"
 
@@ -78,6 +78,8 @@ export const MODEL_EFFORTS: Readonly<Record<string, readonly string[]>> = {
   "sakana/fugu-ultra": ["high","xhigh"],
   "nvidia/nemotron-3.5-super-vl": ["low","medium","high"],
   "thinkingmachines/inkling-2-mini": ["low","medium","high","max"],
+  "thinkingmachines/inkling-2-small": ["low","medium","high","max"],
+  "reflection/beam-contributor:free": ["low","medium","high","xhigh","max"],
   "stealth/glyph-cluster:free": ["low","medium","high","xhigh"],
   "inclusionai/ling-3.1-flash": ["low","medium","high"],
   "inclusionai/ling-3.1-flash-1019": ["low","medium","high"],
@@ -94,6 +96,7 @@ export const MODEL_EFFORTS: Readonly<Record<string, readonly string[]>> = {
   "xai/grok-4.7": ["low","medium","high","xhigh"],
   "mistral/mistral-large-4": ["low","medium","high"],
   "amazon/ergo-1.0": ["low","medium","high","xhigh","max"],
+  "subquadratic/subq-savant-1.4": ["low","high","max"],
 }
 
 export const MODEL_COSTS: Readonly<
@@ -190,7 +193,9 @@ export const MODEL_COSTS: Readonly<
   "thinkingmachines/inkling": { input: 1, output: 4.05, cacheRead: 0.17, cacheWrite: 0 },
   "thinkingmachines/inkling-small": { input: 0.5, output: 1.2, cacheRead: 0.1, cacheWrite: 0 },
   "thinkingmachines/inkling-2-mini": { input: 0.075, output: 0.3, cacheRead: 0.015, cacheWrite: 0 },
+  "thinkingmachines/inkling-2-small": { input: 0.3, output: 1, cacheRead: 0.03, cacheWrite: 0 },
   "recursive/flint-v1.0:free": { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+  "reflection/beam-contributor:free": { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
   "stealth/glyph-cluster:free": { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
   "inclusionai/ling-3.1-flash": { input: 0.3, output: 0.9, cacheRead: 0.06, cacheWrite: 0 },
   "inclusionai/ling-3.1-flash-1019": { input: 0.3, output: 0.9, cacheRead: 0.06, cacheWrite: 0 },
@@ -207,6 +212,7 @@ export const MODEL_COSTS: Readonly<
   "xai/grok-4.7": { input: 2, output: 6, cacheRead: 0.5, cacheWrite: 0 },
   "mistral/mistral-large-4": { input: 1.36, output: 4.18, cacheRead: 0.14, cacheWrite: 0 },
   "amazon/ergo-1.0": { input: 1, output: 3, cacheRead: 0.03, cacheWrite: 1.25 },
+  "subquadratic/subq-savant-1.4": { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0 },
 }
 
 export const MODEL_INPUT_MODALITIES: Readonly<
@@ -286,6 +292,7 @@ export const MODEL_INPUT_MODALITIES: Readonly<
   "thinkingmachines/inkling": ["text","image"],
   "thinkingmachines/inkling-small": ["text","image"],
   "thinkingmachines/inkling-2-mini": ["text","image"],
+  "thinkingmachines/inkling-2-small": ["text","image"],
   "meta/muse-spark-1.1": ["text","image"],
   "meta/muse-spark-1.2": ["text","image"],
   "meta/muse-spark-1.2-contributor": ["text","image"],
@@ -298,4 +305,5 @@ export const MODEL_INPUT_MODALITIES: Readonly<
   "xai/grok-4.6": ["text","image"],
   "xai/grok-4.7": ["text","image"],
   "mistral/mistral-large-4": ["text","image"],
+  "subquadratic/subq-savant-1.4": ["text","image"],
 }

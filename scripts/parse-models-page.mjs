@@ -318,6 +318,7 @@ export const SLUG_TO_SNAPSHOT_ID = {
   "deepseek-v4-1-flash": "deepseek/deepseek-v4.1-flash",
   "claude-haiku-4-5": "claude-haiku-4-5-20251001",
   "claude-haiku-5-5": "claude-haiku-5-5",
+  "beam-contributor-free": "reflection/beam-contributor:free",
   "deepseek-v4-1-flash-fast": "deepseek/deepseek-v4.1-flash-fast",
   "deepseek-v4-1-flash-ultrafast": "deepseek/deepseek-v4.1-flash-ultrafast",
   "ergo-1-0": "amazon/ergo-1.0",
@@ -356,6 +357,7 @@ export const SLUG_TO_SNAPSHOT_ID = {
   "hy4-preview": "tencent/hy4-preview",
   inkling: "thinkingmachines/inkling",
   "inkling-2-mini": "thinkingmachines/inkling-2-mini",
+  "inkling-2-small": "thinkingmachines/inkling-2-small",
   "inkling-small": "thinkingmachines/inkling-small",
   "kimi-k2-5": "moonshotai/Kimi-K2.5",
   "kimi-k2-6": "moonshotai/Kimi-K2.6",
@@ -401,6 +403,7 @@ export const SLUG_TO_SNAPSHOT_ID = {
   "step-3-5-flash": "stepfun/Step-3.5-Flash",
   "step-3-7-flash": "stepfun/Step-3.7-Flash",
   "step-5": "stepfun/Step-5",
+  "subq-savant-1-4": "subquadratic/subq-savant-1.4",
   "tencent-hy3": "tencent/hy3-paid",
 }
 
