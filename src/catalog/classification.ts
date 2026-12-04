@@ -20,7 +20,7 @@ export const CLASSIFICATION_SOURCE_URLS: ReadonlyArray<string> = [
   "https://commandcode.ai/docs/plans/pro",
 ]
 
-export const CLASSIFICATION_LAST_REFRESHED = "2026-12-03"
+export const CLASSIFICATION_LAST_REFRESHED = "2026-12-04"
 
 // Active capability overrides. Empty = upstream data is truth.
 // Every entry requires a written justification naming the upstream
@@ -117,7 +117,7 @@ export const MODEL_REASONING_CAPABILITY: Readonly<Record<string, boolean>> = {
   "Qwen/Qwen3.8-Max-Prime": true,
   "Qwen/Qwen3.8-Omni-Flash": true,
   "Qwen/Qwen4-Max": true,
-  "recursive/flint-v1.0:free": true,
+  "recursive/flint-v1.1:free": true,
   "reflection/beam-contributor:free": true,
   "sakana/fugu-ultra": true,
   "stealth/glyph-cluster:free": true,
