@@ -131,10 +131,11 @@ export const MODEL_DEALS: Readonly<Record<string, ModelDeals>> = {
   "Qwen/Qwen3.8-Max-Prime": { tier: "opensource", free: false, allowance: {"goat":20,"pro":30} },
   "Qwen/Qwen3.8-Omni-Flash": { tier: "opensource", free: false, allowance: {"goat":20,"pro":30} },
   "Qwen/Qwen4-Max": { tier: "opensource", free: false, allowance: {"goat":15,"pro":25} },
-  "recursive/flint-v1.0:free": { tier: "opensource", free: true },
+  "recursive/flint-v1.1:free": { tier: "opensource", free: true },
   "reflection/beam-contributor:free": { tier: "opensource", free: true },
   "sakana/fugu-ultra": { tier: "premium", free: false, allowance: {"goat":20,"pro":20} },
   "stealth/glyph-cluster:free": { tier: "opensource", free: true },
+  "stealth/tinsel-alpha:free": { tier: "opensource", free: true },
   "stepfun/Step-3.5-Flash": { tier: "opensource", benchmark: {"intelligence":17}, free: false, allowance: {"goat":20,"pro":30} },
   "stepfun/Step-3.7-Flash": { tier: "opensource", benchmark: {"intelligence":19.5}, free: false, allowance: {"goat":20,"pro":30} },
   "stepfun/Step-5": { tier: "opensource", free: false, allowance: {"goat":20,"pro":30} },
@@ -184,5 +185,5 @@ export const PLAN_CATALOG: Readonly<Record<PlanId, PlanInfo>> = {
 }
 
 export const DEAL_SOURCE_URL = "https://commandcode.ai/docs/resources/pricing-limits"
-export const DEAL_LAST_REFRESHED = "2026-12-03"
+export const DEAL_LAST_REFRESHED = "2026-12-06"
 export const DEAL_PACKAGE_VERSION = "docs"
