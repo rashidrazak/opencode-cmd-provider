@@ -104,14 +104,19 @@ The command-code CLI bundle shows how its own harness clears that gate:
 The plugin therefore posts its legacy CLI-wire transport to `/v1/generate`
 and sends the same harness headers (`User-Agent: cli`, `x-cli-environment:
 production`, `x-cli-surface: cli`, and `x-command-code-version` from the
-snapshot's `FACTS_PACKAGE_VERSION`). Refreshing the snapshot to
-`command-code@1.96.2` puts the reported version above the Go floor; the
-version-gate test keeps a static backstop on both the recorded `0.18.10` floor
-and the Go `1.96.0` floor. The Go routing rule is unchanged: an explicitly
-written `go` pin selects the CLI transport directly, and every other session
-starts on the Provider API and flips on the plan-gate 403. The sticky pin no
-longer strands an upgraded account on a dead endpoint, because `/v1/generate`
-is the official CLI's transport for every plan, not a Go-only endpoint.
+snapshot's `FACTS_PACKAGE_VERSION`). Those harness headers are forced after
+any configured or per-call header overlay: OpenCode's model-request layer
+passes its own `User-Agent: opencode/...` and session headers through call
+options, which otherwise overrode `User-Agent: cli` and made the Go gate
+refuse real OpenCode requests while a direct transport call succeeded. The
+non-harness overlays (such as the session headers) still pass through.
+Refreshing the snapshot to `command-code@1.96.2` puts the reported version
+above the Go floor; the version-gate test keeps a static backstop on both the
+recorded `0.18.10` floor and the Go `1.96.0` floor. The Go routing rule is
+unchanged: an explicitly written `go` pin selects the CLI transport directly,
+and every other session starts on the Provider API and flips on the plan-gate 403. The sticky pin no longer strands an upgraded account on a dead endpoint,
+because `/v1/generate` is the official CLI's transport for every plan, not a
+Go-only endpoint.
 
 ## The two Pro SKUs, resolved (issue #162)
 

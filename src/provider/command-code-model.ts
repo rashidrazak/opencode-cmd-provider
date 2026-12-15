@@ -688,21 +688,38 @@ export class CommandCodeLanguageModel implements LanguageModelV3 {
     options: ModelCallOptions,
   ): Pick<TransportRequest, "headers" | "credentialLabel"> {
     const auth = this.authHeaders(options)
+    const headers: Record<string, string> = {
+      ...auth.headers,
+      "x-project-slug": projectSlugFromPath(process.cwd()),
+      "x-taste-learning": "true",
+      ...this.options.headers,
+      // The AI SDK spells a call-option header as `string | undefined`. The
+      // request path has always forwarded the overlay as-is; this diagnostic
+      // change must not alter which credential wins (issue #327).
+      ...(options.headers as Record<string, string> | undefined),
+    }
+    // The CLI-harness identity is forced last (and stripped of any overlay
+    // casing first). OpenCode's model-request layer injects its own
+    // `User-Agent: opencode/...` plus session headers through call options;
+    // forwarding that overlay over our `User-Agent: cli` made the Go-plan
+    // gate refuse the request on the real host even though the direct
+    // transport worked (issue #379 follow-up).
+    for (const key of Object.keys(headers)) {
+      if (
+        key.toLowerCase() === "user-agent" ||
+        key.toLowerCase() === "x-command-code-version" ||
+        key.toLowerCase() === "x-cli-environment" ||
+        key.toLowerCase() === "x-cli-surface"
+      ) {
+        delete headers[key]
+      }
+    }
+    headers["User-Agent"] = "cli"
+    headers["x-command-code-version"] = COMMAND_CODE_CLI_VERSION
+    headers["x-cli-environment"] = "production"
+    headers["x-cli-surface"] = "cli"
     return {
-      headers: {
-        ...auth.headers,
-        "User-Agent": "cli",
-        "x-command-code-version": COMMAND_CODE_CLI_VERSION,
-        "x-cli-environment": "production",
-        "x-cli-surface": "cli",
-        "x-project-slug": projectSlugFromPath(process.cwd()),
-        "x-taste-learning": "true",
-        ...this.options.headers,
-        // The AI SDK spells a call-option header as `string | undefined`. The
-        // request path has always forwarded the overlay as-is; this diagnostic
-        // change must not alter which credential wins (issue #327).
-        ...(options.headers as Record<string, string> | undefined),
-      },
+      headers,
       credentialLabel: auth.credentialLabel,
     }
   }

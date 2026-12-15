@@ -17,6 +17,7 @@ import {
   anthropicContentBlockDelta,
   anthropicMessageDelta,
   finishEvent,
+  headersToRecord,
   openAIChunk,
   openAIFinishChunk,
   textDelta,
@@ -273,6 +274,47 @@ run([
         parts.some((p) => p.type === "finish"),
         "stream completed",
       )
+    },
+  ],
+  [
+    "legacy: host-injected call headers cannot override the CLI harness identity (issue #379)",
+    async () => {
+      // OpenCode's model-request layer passes its own User-Agent and session
+      // headers through call options. They must not overwrite the harness
+      // identity the Go-plan gate checks, regardless of casing or overlay.
+      const { fetch, calls } = makeSpy(() => sseResponse([finishEvent()]))
+      const provider = createCommandCode({
+        apiKey: "user_test",
+        baseURL: "https://api.commandcode.ai",
+        fetch,
+        plan: "go",
+        headers: {
+          "User-Agent": "configured-agent",
+          "x-cli-environment": "configured-environment",
+          "x-custom-header": "kept",
+        },
+      })
+      await collect(provider.languageModel("claude-sonnet-5"), {
+        prompt: [{ role: "user", content: "hi" }],
+        headers: {
+          "User-Agent": "opencode/latest/2.5.1/cli",
+          "user-agent": "opencode/lowercase",
+          "x-session-id": "ses_test",
+          "x-opencode-client": "cli",
+          "x-command-code-version": "0.0.1",
+          "x-cli-environment": "development",
+          "x-cli-surface": "opencode",
+        },
+      })
+      const call = calls.find((c) => c.method === "POST")!
+      const headers = headersToRecord(call.headers)
+      assertEqual(headers["user-agent"], "cli")
+      assertEqual(headers["x-command-code-version"], FACTS_PACKAGE_VERSION)
+      assertEqual(headers["x-cli-environment"], "production")
+      assertEqual(headers["x-cli-surface"], "cli")
+      assertEqual(headers["x-session-id"], "ses_test", "host session header is preserved")
+      assertEqual(headers["x-opencode-client"], "cli")
+      assertEqual(headers["x-custom-header"], "kept", "unrelated configured headers survive")
     },
   ],
   [

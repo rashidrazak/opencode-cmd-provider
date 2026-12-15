@@ -513,7 +513,10 @@ backstops, since the floors are server state that no CI run can probe.
 The `$1 Go` plan is allowed only in Command Code's own harnesses, so the CLI
 transport also carries the identity headers the official CLI sends:
 `User-Agent: cli`, `x-cli-environment: production`, and `x-cli-surface: cli`
-(see [ADR-0011](adr/0011-billing-derived-plan-identity.md) addendum). Without
+(see [ADR-0011](adr/0011-billing-derived-plan-identity.md) addendum). Those
+harness headers are applied after any configured or per-call overlay, because
+OpenCode passes its own `User-Agent: opencode/...` through model call options;
+the host's session headers still pass through unchanged. Without
 `User-Agent: cli` or `x-cli-environment` the backend answers a `FORBIDDEN`
 harness 403; with them and a `x-command-code-version` of `1.96.0` or later the
 Go tier serves `/v1/generate`. When a gate does fire, the transport surfaces
