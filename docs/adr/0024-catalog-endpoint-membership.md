@@ -181,6 +181,20 @@ the public catalog and is redirected only by `COMMANDCODE_CATALOG_URL`.
 - **`opencode models` and other one-shot CLI reads remain unaffected:** the
   bundled Snapshot always answers, so no read can observe an empty picker.
 
+## Addendum — runtime reasoning metadata from cached rows
+
+The catalog cache may add a model between package releases, so its reasoning
+metadata cannot wait for the generated `facts.ts`/`classification.ts` tables to
+be refreshed. Both startup hooks therefore register the merged Snapshot + cache
+rows (`registerCatalogModelEfforts`), and registration/request-path reasoning
+lookups read that runtime row first, with the bundled table as the floor. The
+runtime map is rebuilt from the full merged view on every startup call, so a
+cached-only row that disappears cannot leave a stale override behind.
+`normalizeCatalogEfforts` owns the row normalization for both startup and model
+registration: the non-advertised `off` ladder rung is filtered out (ADR-0019)
+and an empty list means no explicit efforts. Modalities remain generated
+enrichment until the cache row carries them as a ship-bar field.
+
 ## Alternatives considered
 
 - **Fetch synchronously in `config` with a short timeout.** Simplest (no cache,

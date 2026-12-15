@@ -3,6 +3,7 @@
 import {
   autoRegister,
   augmentConfigCommandCodeModels,
+  catalogModelForV2,
   DEFAULT_DISPLAY_PREFIX,
   resolveDisplayPrefix,
 } from "../src/plugin/models.js"
@@ -168,6 +169,71 @@ run([
         [...MODEL_EFFORTS[effortsId]],
         "variants must mirror the generated efforts entry",
       )
+    },
+  ],
+
+  [
+    "auto-registration uses a catalog row's own efforts for a cache-only model",
+    () => {
+      // A live-added model has no generated facts entry; its cached row's
+      // ship-bar efforts must still drive reasoning + variants on both hosts.
+      const model: CatalogModel = {
+        id: "vendor/cache-only-model",
+        name: "Cache Only",
+        contextLength: 100000,
+        efforts: ["low", "max"],
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      }
+      const config = {}
+      autoRegister(config, [model], OPTIONS)
+      const registered = config.provider.commandcode.models["vendor/cache-only-model"]
+      assertEqual(registered.reasoning, true)
+      assertEqual(registered.variants, {
+        low: { reasoningEffort: "low" },
+        max: { reasoningEffort: "max" },
+      })
+      const v2 = catalogModelForV2(model)
+      assertEqual(
+        v2.variants.map((variant) => ({ id: variant.id, settings: variant.settings })),
+        [
+          { id: "low", settings: { reasoningEffort: "low" } },
+          { id: "max", settings: { reasoningEffort: "max" } },
+        ],
+      )
+    },
+  ],
+
+  [
+    "auto-registration normalizes off-only and mixed efforts on both hosts",
+    () => {
+      const mixed: CatalogModel = {
+        id: "vendor/mixed-efforts",
+        name: "Mixed Efforts",
+        contextLength: 100000,
+        efforts: ["off", "high"],
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      }
+      const config = {}
+      autoRegister(config, [mixed], OPTIONS)
+      const registered = config.provider.commandcode.models["vendor/mixed-efforts"]
+      assertEqual(registered.reasoning, true)
+      assertEqual(registered.variants, { high: { reasoningEffort: "high" } })
+      assertEqual(
+        catalogModelForV2(mixed).variants.map((variant) => variant.id),
+        ["high"],
+      )
+
+      const offOnly: CatalogModel = {
+        ...mixed,
+        id: "vendor/off-only",
+        efforts: ["off"],
+      }
+      const offConfig = {}
+      autoRegister(offConfig, [offOnly], OPTIONS)
+      const registeredOff = offConfig.provider.commandcode.models["vendor/off-only"]
+      assertEqual(registeredOff.reasoning, undefined)
+      assertEqual(registeredOff.variants, undefined)
+      assertEqual(catalogModelForV2(offOnly).variants, [])
     },
   ],
 

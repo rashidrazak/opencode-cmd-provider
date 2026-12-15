@@ -242,8 +242,9 @@ downloaded again. You never need to sign in again.
 New Command Code models usually appear on their own: the plugin refreshes its
 model list in the background each time OpenCode starts, so a model launched
 after your installed version was published reaches `/models` on the next plugin
-load. On OpenCode v2, run `opencode reload` (or `opencode service restart`)
-first — closing and reopening the TUI does not reload the background service.
+load, with its reasoning effort options. On OpenCode v2, run `opencode reload`
+(or `opencode service restart`) first — closing and reopening the TUI does not
+reload the background service.
 If the model is still missing, the background refresh may be blocked by your
 network or disabled via `COMMANDCODE_DISABLE_CATALOG_SYNC`; updating the plugin
 is then the fix.

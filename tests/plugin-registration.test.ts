@@ -11,6 +11,11 @@ import { dirname, join } from "node:path"
 import { pathToFileURL } from "node:url"
 import { readCatalogCache } from "../src/catalog/catalog-cache.js"
 import { MODEL_SNAPSHOT } from "../src/catalog/snapshot.js"
+import {
+  isReasoningModel,
+  registerCatalogModelEfforts,
+  thinkingMetadataForModel,
+} from "../src/provider/reasoning.js"
 import { resolveProviderNpm } from "../src/plugin/version.js"
 import { assert, assertEqual, run } from "./harness.js"
 import { STUB_CATALOG_MODEL_ID, installCatalogSyncStub } from "./helpers/catalog-sync-stub.js"
@@ -164,13 +169,30 @@ run([
     async () => {
       catalogSync.reset()
       catalogSync.serving = true
-      await configAfterHook()
-      assert(await catalogSync.settled(), "the first start must prime the cache")
-      const config = await configAfterHook()
-      const ids = Object.keys(config.provider.commandcode.models)
-      assert(ids.includes(STUB_CATALOG_MODEL_ID), "the cached row must reach the v1 picker")
-      assertEqual(ids.length, MODEL_SNAPSHOT.length + 1, "the cache adds; it never removes")
-      catalogSync.reset()
+      try {
+        await configAfterHook()
+        assert(await catalogSync.settled(), "the first start must prime the cache")
+        const config = await configAfterHook()
+        const ids = Object.keys(config.provider.commandcode.models)
+        assert(ids.includes(STUB_CATALOG_MODEL_ID), "the cached row must reach the v1 picker")
+        assertEqual(ids.length, MODEL_SNAPSHOT.length + 1, "the cache adds; it never removes")
+        // The cached-only row's efforts survive the full startup path: they
+        // drive registration and the request-path reasoning metadata.
+        const cachedModel = config.provider.commandcode.models[STUB_CATALOG_MODEL_ID]
+        assertEqual(cachedModel.reasoning, true)
+        assertEqual(cachedModel.variants, {
+          low: { reasoningEffort: "low" },
+          high: { reasoningEffort: "high" },
+        })
+        assertEqual(isReasoningModel(STUB_CATALOG_MODEL_ID), true)
+        assertEqual(thinkingMetadataForModel(STUB_CATALOG_MODEL_ID)?.thinking.efforts, [
+          "low",
+          "high",
+        ])
+      } finally {
+        catalogSync.reset()
+        registerCatalogModelEfforts([])
+      }
     },
   ],
 ])
