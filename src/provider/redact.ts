@@ -155,7 +155,7 @@ export function readGate(status: number, body: unknown): GateReading {
 
 /**
  * Detects the version gate (issue #173): the `403` the legacy
- * `/alpha/generate` gateway answers when the client's reported
+ * `/v1/generate` gateway answers when the client's reported
  * `x-command-code-version` is below its minimum. The body names that minimum
  * (`minVersion`) or says the client is out of date; `/provider/v1/*` is not
  * version-gated, so only the legacy transport can produce one today.

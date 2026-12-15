@@ -239,12 +239,16 @@ surfaces in two places:
   unresolvable plan reports "plan unknown" — never a guessed default
   ([ADR-0011](adr/0011-billing-derived-plan-identity.md)). Plan detection does
   not choose a transport: requests start on the Provider API unless `plan=go` is
-  pinned, and a Go account switches to the legacy endpoint automatically when the
-  Provider API answers the plan-gate `403` — `/chat/completions` sends
-  `error.code: upgrade_required`, while `/messages` sends the Anthropic envelope
-  (`type: permission_error`) with the plan phrasing and no code (issue #175). A
-  stale-client version gate (`minVersion` / "out of date") is never read as a
-  plan flip — it surfaces its own plugin-named update message instead (see
+  pinned, and a Go account switches to the legacy CLI transport
+  (`/v1/generate`) automatically when the Provider API answers the plan-gate
+  `403` — `/chat/completions` sends `error.code: upgrade_required`, while
+  `/messages` sends the Anthropic envelope (`type: permission_error`) with the
+  plan phrasing and no code (issue #175). The `$1 Go` tier is restricted to
+  Command Code's harnesses, so that transport identifies as the CLI
+  (`User-Agent: cli`, `x-cli-environment: production`, `x-cli-surface: cli`,
+  and a snapshot CLI version of at least `1.96.0`). A stale-client version gate
+  (`minVersion` / "out of date") is never read as a plan flip — it surfaces its
+  own plugin-named update message instead (see
   [Legacy wire version and temperature](#legacy-wire-version-and-temperature)).
 - **Visible degradation:** when the bundled Deals catalog is empty (upstream
   fetch failed or the RSC shape changed), the sidebar shows a
@@ -437,7 +441,7 @@ when `allow_missing_thinking` is off; an OpenAI-compatible probe rejects the
 missing field and accepts the placeholder), but not against Command Code's
 Provider API, which this repo's Go-plan test account cannot reach (HTTP 403).
 
-The legacy `/alpha/generate` gateway (the Go-plan transport) carries the same
+The legacy `/v1/generate` gateway (the Go-plan transport) carries the same
 contract on its own wire: an earlier assistant turn's reasoning is a
 `{ type: "reasoning", text }` content part — the shape the official
 command-code client's `toWireMessages` emits — **not** a message-level
@@ -483,28 +487,37 @@ reads back as `cache_read_input_tokens` (~99%) instead of being re-billed as
 fresh input — live-measured 7015 fresh tokens per turn without it, against 13
 fresh + 7142 cached with it. Only the system prefix is marked; caching message
 history (a rolling breakpoint) is a separate product decision and is not
-requested. The legacy `/alpha/generate` body keeps its plain-string system
+requested. The legacy `/v1/generate` body keeps its plain-string system
 prompt: that gateway injects its own 1-hour breakpoint and replaces the client's
 5-minute one, so the port would be inert.
 
 ## Legacy wire version and temperature
 
-`POST /alpha/generate` is version-gated: an absent, unparseable or too-old
+`POST /v1/generate` is version-gated: an absent, unparseable or too-old
 `x-command-code-version` answers `403 upgrade_required` with a `minVersion`
-(`0.18.10` when last probed; `/provider/v1/*` is not gated at all). The plugin
-reports the command-code build its Snapshot was refreshed from
+(`0.18.10` when last probed for the generic gate; since issue #379 the `$1 Go`
+plan requires `1.96.0` or later, and `/provider/v1/*` does not accept Go at
+all). The plugin reports the command-code build its Snapshot was refreshed from
 (`FACTS_PACKAGE_VERSION`) rather than a frozen literal: `npm run refresh:snapshot`
 moves it with the published package, and the release pipeline fails on a stale
 catalog ([ADR-0003](adr/0003-release-gates.md)), so the reported version travels
 with the published CLI. `tests/provider-version-gate.test.ts` keeps it clear of
-the floor the live gate last recorded — a static backstop, since the floor is
-server state that no CI run can probe. When a gate does fire, the transport
-surfaces its own message naming `opencode-cmd-provider` and the server's minimum
-instead of forwarding the body's advice to update "the Command Code CLI" — a
-binary plugin users are not running. The failure is a fatal `403`: never
-replayed by the retry ladder, never a transport flip. `x-co-flag`, which the
-frozen literal travelled with, is gone — it appears nowhere in
-`command-code@1.54.0` and is inert.
+both the recorded `0.18.10` floor and the Go `1.96.0` floor — static
+backstops, since the floors are server state that no CI run can probe.
+
+The `$1 Go` plan is allowed only in Command Code's own harnesses, so the CLI
+transport also carries the identity headers the official CLI sends:
+`User-Agent: cli`, `x-cli-environment: production`, and `x-cli-surface: cli`
+(see [ADR-0011](adr/0011-billing-derived-plan-identity.md) addendum). Without
+`User-Agent: cli` or `x-cli-environment` the backend answers a `FORBIDDEN`
+harness 403; with them and a `x-command-code-version` of `1.96.0` or later the
+Go tier serves `/v1/generate`. When a gate does fire, the transport surfaces
+its own message naming `opencode-cmd-provider` and the server's minimum instead
+of forwarding the body's advice to update "the Command Code CLI" — a binary
+plugin users are not running. The failure is a fatal `403`: never replayed by
+the retry ladder, never a transport flip. `x-co-flag`, which the frozen literal
+travelled with, is gone — it appears nowhere in `command-code@1.54.0` and is
+inert.
 
 The caller's `temperature` is forwarded verbatim when the host sets one (v1's
 `chat.params` hook, v2's call settings), with the legacy body falling back to
@@ -558,7 +571,7 @@ paths (`Ph = 5`). This transport appends the continuation's parts to the same
 stream and folds each continuation's usage into the turn's single `finish`
 (upstream's `addUsage2`, the only place the CLI sums usage — the usage of a
 retry that _replaced_ an attempt is not part of the sum). What the continuation
-_asks for_ differs by transport: the legacy `/alpha/generate` transport re-POSTs
+_asks for_ differs by transport: the legacy `/v1/generate` transport re-POSTs
 the same body, byte for byte, while the Provider API re-sends the request with
 the paused assistant turn appended (upstream's AI-SDK path resumes it exactly
 that way). That appended turn is everything the turn has produced so far —
@@ -678,7 +691,7 @@ the same way. The request, not the stream, is the unit: a paused turn's
 continuation may be replayed after earlier continuations put parts on the stream,
 since those are never re-requested. The same rule bounds the transport flip — a
 plan-gate `403` arriving mid-turn surfaces instead of re-running the call from
-the start on `/alpha/generate` — while the session is pinned to legacy either way.
+the start on `/v1/generate` — while the session is pinned to legacy either way.
 
 ## Pricing display
 

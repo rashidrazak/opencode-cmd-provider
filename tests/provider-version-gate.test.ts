@@ -1,15 +1,18 @@
 // tests/provider-version-gate.test.ts — issue #173, the legacy version gate.
 //
-// The legacy `/alpha/generate` gateway version-gates its
+// The legacy `/v1/generate` gateway version-gates its
 // `x-command-code-version` header: an absent, unparseable or too-old value
 // answers `403 upgrade_required` with a `minVersion` (0.18.10 when probed
-// live). The server's own wording blames "the Command Code CLI" — a binary a
-// plugin user is not running — so the transport replaces it, and the tests
-// below pin both halves of the acceptance:
+// live; since issue #379 the `$1 Go` plan gate requires 1.96.0 or later). The
+// server's own wording blames "the Command Code CLI" — a binary a plugin user
+// is not running — so the transport replaces it, and the tests below pin both
+// halves of the acceptance:
 //   1. a version-gate 403 produces a message naming the plugin, never the CLI,
 //      quoting the server's minimum when it named one, for both legacy and
 //      Provider API endpoints;
-//   2. the reported version never sits below the server's floor.
+//   2. the reported version never sits below the server's floor;
+//   3. the Go transport carries the CLI-harness identity headers the gate
+//      requires (issue #379).
 import { createCommandCode } from "../src/provider/index.js"
 import { COMMAND_CODE_CLI_VERSION } from "../src/provider/command-code-model.js"
 import { headersToRecord, versionGateBody } from "./helpers/mock-cc.js"
@@ -99,9 +102,18 @@ function recordedFloor(): string {
   return body.error.minVersion
 }
 
+/**
+ * The `$1 Go` plan's live version floor (issue #379, probed 2026-12-15):
+ * 1.95.9 with the CLI harness headers answered
+ * `403 upgrade_required` naming `minVersion: 1.96.0`. Like the 0.18.10 floor
+ * above, it is server state CI cannot probe; the snapshot refresh moves the
+ * reported version past it.
+ */
+const GO_PLAN_FLOOR = "1.96.0"
+
 run([
   [
-    "the reported legacy version clears the floor the live gate recorded (issue #173)",
+    "the reported legacy version clears the floor the live gate recorded (issue #173, #379)",
     () => {
       // A static backstop, deliberately: the floor is server state, observable
       // only through a live 403, so CI checks the reported version against the
@@ -112,6 +124,10 @@ run([
       assert(
         compareVersions(COMMAND_CODE_CLI_VERSION, floor) >= 0,
         `wire version ${COMMAND_CODE_CLI_VERSION} is below the recorded floor ${floor}`,
+      )
+      assert(
+        compareVersions(COMMAND_CODE_CLI_VERSION, GO_PLAN_FLOOR) >= 0,
+        `wire version ${COMMAND_CODE_CLI_VERSION} is below the Go-plan floor ${GO_PLAN_FLOOR}`,
       )
     },
   ],
@@ -137,7 +153,7 @@ run([
       // Fatal, not retried: exactly one request, and no fallback anywhere.
       assertEqual(inferenceCalls(calls).length, 1, "no replay after the version gate")
       assertEqual(
-        calls.every((c) => c.url.includes("/alpha/generate")),
+        calls.every((c) => c.url.includes("/v1/generate")),
         true,
         "legacy only — nothing flips to another endpoint",
       )
@@ -181,7 +197,7 @@ run([
       assert(!message.includes("CLI"), `does not blame a CLI: ${message}`)
       assertEqual(inferenceCalls(calls).length, 1, "one attempt, no legacy retry")
       assertEqual(
-        calls.filter((c) => c.url.includes("/alpha/generate")).length,
+        calls.filter((c) => c.url.includes("/v1/generate")).length,
         0,
         "a version gate never flips the transport",
       )
@@ -212,10 +228,13 @@ run([
     },
   ],
   [
-    "the legacy request reports the snapshot's command-code build (issue #173)",
+    "the legacy request reports the snapshot's command-code build and CLI harness headers (issue #173, #379)",
     async () => {
       // The header half of the acceptance: whatever the golden says, the live
-      // request carries the same version the floor check above clears.
+      // request carries the same version the floor check above clears. The Go
+      // plan gate also identifies the Command Code harness via User-Agent and
+      // x-cli-environment/x-cli-surface; without them the plan is refused on
+      // both transport paths.
       const { fetch, calls } = errorSpy(403, versionGateBody())
       const provider = createCommandCode({
         apiKey: "k",
@@ -224,9 +243,13 @@ run([
         plan: "go",
       })
       await collect(provider.languageModel("claude-sonnet-5"))
-      const legacy = calls.find((c) => c.url.includes("/alpha/generate"))
+      const legacy = calls.find((c) => c.url.includes("/v1/generate"))
       assert(legacy, "legacy request made")
+      assertEqual(legacy!.url, "https://x/v1/generate")
       assertEqual(legacy!.headers["x-command-code-version"], COMMAND_CODE_CLI_VERSION)
+      assertEqual(legacy!.headers["user-agent"], "cli")
+      assertEqual(legacy!.headers["x-cli-environment"], "production")
+      assertEqual(legacy!.headers["x-cli-surface"], "cli")
       assertEqual("x-co-flag" in legacy!.headers, false, "x-co-flag is gone (issue #173)")
     },
   ],

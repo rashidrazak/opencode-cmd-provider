@@ -34,7 +34,7 @@ run([
   [
     "legacy wire replays assistant reasoning for a reasoning model",
     () => {
-      // The legacy /alpha/generate gateway serves the same provider contracts
+      // The legacy /v1/generate gateway serves the same provider contracts
       // as the Provider API: reasoning models answer HTTP 400 when an earlier
       // assistant turn's reasoning is missing. The CLI wire spells it as a
       // reasoning content part, which is what the official client sends.

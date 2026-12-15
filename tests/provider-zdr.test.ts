@@ -2,7 +2,7 @@
 //
 // When CMD_ZDR=1 is set (the CLI's own opt-in, per Provider docs), every
 // Provider API request in the session carries `x-cmd-zdr: 1`; otherwise no
-// header is sent. The legacy /alpha/generate transport never sends it. A
+// header is sent. The legacy /v1/generate transport never sends it. A
 // documented `422 cmd_zdr_no_providers` (model has no ZDR-capable upstream)
 // is not handled specially — it flows through commandCodeErrorMessage →
 // redactCommandCodeErrorText like any other API error.
@@ -118,7 +118,7 @@ run([
         for (const c of providerCalls) {
           assertEqual(c.headers["x-cmd-zdr"], "1", "x-cmd-zdr: 1 on Provider request")
         }
-        assert(!calls.some((c) => c.url.includes("/alpha/generate")), "no legacy traffic")
+        assert(!calls.some((c) => c.url.includes("/v1/generate")), "no legacy traffic")
       })
     },
   ],
@@ -202,7 +202,7 @@ run([
     },
   ],
   [
-    "CMD_ZDR=1 → legacy /alpha/generate never sends x-cmd-zdr",
+    "CMD_ZDR=1 → legacy /v1/generate never sends x-cmd-zdr",
     async () => {
       await withZdr("1", async () => {
         const calls: SpyCall[] = []
@@ -214,7 +214,7 @@ run([
             headers: headersToRecord(init?.headers),
           })
           if (url.includes("/alpha/whoami")) return new Response("not found", { status: 404 })
-          if (url.includes("/alpha/generate")) return sseResponse(LEGACY_EVENTS)
+          if (url.includes("/v1/generate")) return sseResponse(LEGACY_EVENTS)
           return new Response("not found", { status: 404 })
         }
         const provider = createCommandCode({
@@ -224,10 +224,10 @@ run([
           plan: "go",
         })
         await collect(provider.languageModel("claude-sonnet-5"))
-        const legacyCalls = calls.filter((c) => c.url.includes("/alpha/generate"))
+        const legacyCalls = calls.filter((c) => c.url.includes("/v1/generate"))
         assertEqual(legacyCalls.length, 1)
         assertEqual(legacyCalls[0].headers["x-cmd-zdr"], undefined, "legacy never sends ZDR")
-        assertEqual(legacyCalls[0].url, "https://x/alpha/generate")
+        assertEqual(legacyCalls[0].url, "https://x/v1/generate")
       })
     },
   ],
@@ -312,7 +312,7 @@ run([
         assert(!err.error!.message.includes(secret), "raw secret never surfaces")
         // No flip, no retry to another transport — normal error pipeline.
         assertEqual(calls.filter((c) => c.url.includes("/chat/completions")).length, 1)
-        assert(!calls.some((c) => c.url.includes("/alpha/generate")), "no legacy fallback")
+        assert(!calls.some((c) => c.url.includes("/v1/generate")), "no legacy fallback")
       })
     },
   ],
@@ -358,7 +358,7 @@ run([
     "mock: 429 with Retry-After retries on all three endpoints (harness hardening)",
     async () => {
       await withZdr("1", async () => {
-        // legacy /alpha/generate
+        // legacy /v1/generate
         {
           const mock = await startMockCc({
             status: 429,
@@ -539,7 +539,7 @@ run([
         const providerCall = calls.find((c) => c.url.includes("/chat/completions"))
         assertEqual(providerCall?.headers["x-cmd-zdr"], "1", "failing doGenerate carried ZDR")
         assertEqual(calls.filter((c) => c.url.includes("/chat/completions")).length, 1)
-        assert(!calls.some((c) => c.url.includes("/alpha/generate")), "no legacy fallback")
+        assert(!calls.some((c) => c.url.includes("/v1/generate")), "no legacy fallback")
       })
     },
   ],

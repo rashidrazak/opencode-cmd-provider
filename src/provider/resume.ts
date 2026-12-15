@@ -5,7 +5,7 @@
 // the paused assistant turn appended: that is how upstream `command-code@1.54.x`
 // resumes it (`withResumedAssistantTurn`, whose AI-SDK path appends
 // `{ role: "assistant", content: assistantParts(partial) }` to the messages).
-// The legacy `/alpha/generate` transport never asks here — upstream re-POSTs the
+// The legacy `/v1/generate` transport never asks here — upstream re-POSTs the
 // same body there, and so does this plugin (issue #172).
 //
 // The turn is read off the stream parts the paused response emitted, so a shape

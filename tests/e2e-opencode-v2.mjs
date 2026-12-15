@@ -75,7 +75,7 @@ const server = createServer((req, res) => {
       )
       return
     }
-    if (req.url === "/alpha/generate") {
+    if (req.url === "/v1/generate") {
       res.writeHead(200, { "content-type": "text/event-stream" })
       res.write(
         `data: ${JSON.stringify({ type: "text-delta", text: "hello from command code" })}\n\n`,
@@ -220,7 +220,7 @@ if ((integration.connections ?? 0) === 0) {
 }
 console.log("ok - /connect integration registers env + key methods and sees the API key")
 
-if (received.includes("/alpha/generate")) {
+if (received.includes("/v1/generate")) {
   if (!(run.stdout ?? "").includes("hello from command code")) {
     console.error("expected assistant text in output, got:", run.stdout)
     process.exit(1)

@@ -256,7 +256,7 @@ export function messagesToCC(
   const allowImages = options.allowImages ?? false
   if (!allowImages) assertTextOnlyMessages(messages)
 
-  // The legacy `/alpha/generate` gateway serves the same reasoning contracts
+  // The legacy `/v1/generate` gateway serves the same reasoning contracts
   // as the Provider API's OpenAI dialect: Beam 1.0 (and DeepSeek V4.x's
   // tool-call continuations) answers HTTP 400 without every earlier assistant
   // turn's `reasoning_content`. The CLI wire spells that field as a
@@ -805,7 +805,7 @@ function buildAnthropicBody(options: ProviderRequestOptions): Record<string, unk
     // cache is prefix-based, so the system block is the stable head every turn
     // shares; without a breakpoint Anthropic re-bills the whole prefix as fresh
     // input (measured: 7015 fresh tokens per turn, 0 cache reads). Mirrors the
-    // CLI's `toWireSystem()`. Deliberately not on the legacy `/alpha/generate`
+    // CLI's `toWireSystem()`. Deliberately not on the legacy `/v1/generate`
     // path: that gateway injects its own 1h breakpoint and replaces this
     // 5-minute one, so the port would be inert (docs/TECHNICAL.md).
     body.system = [{ type: "text", text: system, cache_control: { type: "ephemeral" } }]

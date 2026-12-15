@@ -83,7 +83,7 @@ sent).
   Anthropic unchanged); `tests/provider-transport.test.ts` pins the field on
   the outgoing wire through the mock server.
 
-## Addendum — the legacy `/alpha/generate` wire (2026-10-28)
+## Addendum — the legacy CLI `/v1/generate` wire (2026-10-28; moved from `/alpha/generate` in issue #379)
 
 The Go-plan transport is a second wire served by the same gateway, and it
 carries the same requirement. Its assistant reasoning is a

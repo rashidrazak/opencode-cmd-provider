@@ -373,7 +373,7 @@ run([
         const finish = parts[3] as { usage: { inputTokens: { total: number } } }
         assertEqual(finish.usage.inputTokens.total, 10, "the reported usage survived")
       }
-      // Legacy /alpha/generate (CC shape)
+      // Legacy /v1/generate (CC shape)
       {
         const { fetch, calls } = spyFetch(() =>
           dyingAfterFinish([
@@ -387,7 +387,7 @@ run([
         )
         const provider = providerFor(fetch, { plan: "go" })
         const parts = await collect(provider.languageModel("claude-sonnet-5"))
-        assertEqual(inferenceCalls(calls, "/alpha/generate").length, 1, "no replay")
+        assertEqual(inferenceCalls(calls, "/v1/generate").length, 1, "no replay")
         assertEqual(
           parts.map((p) => p.type),
           ["text-delta", "finish"],
@@ -424,7 +424,7 @@ run([
       )
       const provider = providerFor(fetch, { plan: "go" })
       const parts = await collect(provider.languageModel("claude-sonnet-5"))
-      assertEqual(inferenceCalls(calls, "/alpha/generate").length, 1, "no replay")
+      assertEqual(inferenceCalls(calls, "/v1/generate").length, 1, "no replay")
       assertEqual(
         parts.map((p) => p.type),
         ["text-delta"],
@@ -696,7 +696,7 @@ run([
   ],
 
   [
-    "retry: the legacy /alpha/generate transport classifies the same way",
+    "retry: the legacy /v1/generate transport classifies the same way",
     async () => {
       // A window-limit 429 is fatal on the legacy endpoint too.
       {
@@ -709,7 +709,7 @@ run([
         )
         const provider = providerFor(fetch, { plan: "go" })
         const parts = await collect(provider.languageModel("claude-sonnet-5"))
-        assertEqual(inferenceCalls(calls, "/alpha/generate").length, 1, "window limit: one request")
+        assertEqual(inferenceCalls(calls, "/v1/generate").length, 1, "window limit: one request")
         assert(errorPartOf(parts).message.includes("weekly usage limit"), "message surfaced")
       }
       // A transient 503 is replayed, and the flagged legacy error event too.
@@ -728,7 +728,7 @@ run([
         )
         const provider = providerFor(fetch, { plan: "go" })
         const parts = await collect(provider.languageModel("claude-sonnet-5"))
-        assertEqual(inferenceCalls(calls, "/alpha/generate").length, 2, "503 replayed")
+        assertEqual(inferenceCalls(calls, "/v1/generate").length, 2, "503 replayed")
         assert(
           parts.some((p) => p.type === "finish"),
           "legacy finish surfaced",
@@ -756,7 +756,7 @@ run([
         const provider = providerFor(fetch, { plan: "go" })
         await collect(provider.languageModel("claude-sonnet-5"))
         assertEqual(
-          inferenceCalls(calls, "/alpha/generate").length,
+          inferenceCalls(calls, "/v1/generate").length,
           2,
           "flagged legacy error event replayed",
         )
@@ -768,7 +768,7 @@ run([
         )
         const provider = providerFor(fetch, { plan: "go" })
         await collect(provider.languageModel("claude-sonnet-5"))
-        assertEqual(inferenceCalls(calls, "/alpha/generate").length, 1, "401 not replayed")
+        assertEqual(inferenceCalls(calls, "/v1/generate").length, 1, "401 not replayed")
       }
     },
   ],

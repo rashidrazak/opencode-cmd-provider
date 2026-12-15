@@ -2,14 +2,14 @@
 // Go legacy preservation + non-Go zero-leak + shared-layer parity
 //
 // Proves at the LanguageModel seam (doStream/doGenerate with fetch spies):
-//   1. Go-plan traffic stays on the /alpha/generate wire format of the golden
+//   1. Go-plan traffic stays on the /v1/generate wire format of the golden
 //      below (captured from the 6df7653 baseline, re-pinned by issue #173 for
 //      the version header and the dropped x-co-flag; volatile fields
 //      normalized) — both doStream and doGenerate.
-//   2. Non-Go sessions never emit /alpha/generate (whole-session fetch spy).
+//   2. Non-Go sessions never emit /v1/generate (whole-session fetch spy).
 //   3. Shared layers — tools, images, system prompt text, max_tokens,
 //      reasoning, usage, redaction, retry/timeout/abort — behave identically on
-//      both transports (legacy /alpha/generate vs Provider API /provider/v1/*).
+//      both transports (legacy /v1/generate vs Provider API /provider/v1/*).
 //      The Anthropic system block additionally carries the ephemeral cache
 //      breakpoint (issue #177), which is provider-path-only by design.
 import { createCommandCode } from "../src/provider/index.js"
@@ -122,13 +122,15 @@ const LEGACY_INPUT_TOOLS = [
 ] as never
 
 const LEGACY_GOLDEN = {
-  url: "https://api.commandcode.ai/alpha/generate",
+  url: "https://api.commandcode.ai/v1/generate",
   method: "POST",
   headers: {
     "Content-Type": "application/json",
     Authorization: "Bearer user_test",
+    "User-Agent": "cli",
     "x-command-code-version": FACTS_PACKAGE_VERSION,
     "x-cli-environment": "production",
+    "x-cli-surface": "cli",
     "x-project-slug": "<slug>",
     "x-taste-learning": "true",
   },
@@ -244,7 +246,7 @@ const SYSTEM_PROMPT = [
 run([
   // --- Acceptance 1: Go legacy preservation, byte-for-byte vs pre-51 ---
   [
-    "legacy: doStream /alpha/generate wire format matches the re-pinned golden (issue #173)",
+    "legacy: doStream /v1/generate wire format matches the re-pinned golden (issue #173)",
     async () => {
       const { call, parts } = await captureLegacyCall()
       assertEqual(normalizeLegacyCall(call), LEGACY_GOLDEN)
@@ -260,7 +262,9 @@ run([
       assertEqual(Object.keys(call.headers).sort(), [
         "Authorization",
         "Content-Type",
+        "User-Agent",
         "x-cli-environment",
+        "x-cli-surface",
         "x-command-code-version",
         "x-project-slug",
         "x-taste-learning",
@@ -272,7 +276,7 @@ run([
     },
   ],
   [
-    "legacy: doGenerate emits the same /alpha/generate wire format",
+    "legacy: doGenerate emits the same /v1/generate wire format",
     async () => {
       const { fetch, calls } = makeSpy(() => sseResponse([finishEvent()]))
       const model = createCommandCode({
@@ -297,9 +301,9 @@ run([
     },
   ],
 
-  // --- Acceptance 2: non-Go zero /alpha/generate traffic ---
+  // --- Acceptance 2: non-Go zero /v1/generate traffic ---
   [
-    "non-Go session: zero /alpha/generate traffic across turns, models and doGenerate",
+    "non-Go session: zero /v1/generate traffic across turns, models and doGenerate",
     async () => {
       await withEnvVars(
         {
@@ -337,9 +341,9 @@ run([
           } as never)
           const inference = calls.filter((c) => c.method === "POST")
           assertEqual(
-            inference.filter((c) => c.url.includes("/alpha/generate")).length,
+            inference.filter((c) => c.url.includes("/v1/generate")).length,
             0,
-            "zero /alpha/generate in the whole session",
+            "zero /v1/generate in the whole session",
           )
           assertEqual(
             inference.filter((c) => c.url.includes("/provider/v1/chat/completions")).length,
@@ -365,7 +369,7 @@ run([
       // legacy
       {
         const { fetch, calls } = makeSpy((call) => {
-          if (call.url.includes("/alpha/generate")) return sseResponse([finishEvent()])
+          if (call.url.includes("/v1/generate")) return sseResponse([finishEvent()])
           return new Response("not found", { status: 404 })
         })
         const provider = createCommandCode({ apiKey: "k", baseURL: "https://x", fetch, plan: "go" })
@@ -424,7 +428,7 @@ run([
     async () => {
       const legacyParts = await (async () => {
         const { fetch } = makeSpy((call) => {
-          if (call.url.includes("/alpha/generate"))
+          if (call.url.includes("/v1/generate"))
             return sseResponse([
               toolCall("t1", "read", { path: "a.ts" }),
               finishEvent({ finishReason: "tool_use" }),
@@ -563,7 +567,7 @@ run([
       // legacy: claude-sonnet-5 (vision) with allowImages = modelSupportsImageInput
       {
         const { fetch, calls } = makeSpy((call) => {
-          if (call.url.includes("/alpha/generate")) return sseResponse([finishEvent()])
+          if (call.url.includes("/v1/generate")) return sseResponse([finishEvent()])
           return new Response("not found", { status: 404 })
         })
         const provider = createCommandCode({ apiKey: "k", baseURL: "https://x", fetch, plan: "go" })
@@ -654,7 +658,7 @@ run([
       // legacy params.system
       {
         const { fetch, calls } = makeSpy((call) => {
-          if (call.url.includes("/alpha/generate")) return sseResponse([finishEvent()])
+          if (call.url.includes("/v1/generate")) return sseResponse([finishEvent()])
           return new Response("not found", { status: 404 })
         })
         const provider = createCommandCode({ apiKey: "k", baseURL: "https://x", fetch, plan: "go" })
@@ -704,7 +708,7 @@ run([
       // legacy params.max_tokens
       {
         const { fetch, calls } = makeSpy((call) => {
-          if (call.url.includes("/alpha/generate")) return sseResponse([finishEvent()])
+          if (call.url.includes("/v1/generate")) return sseResponse([finishEvent()])
           return new Response("not found", { status: 404 })
         })
         const provider = createCommandCode({ apiKey: "k", baseURL: "https://x", fetch, plan: "go" })
@@ -757,7 +761,7 @@ run([
       // legacy
       {
         const { fetch, calls } = makeSpy((call) => {
-          if (call.url.includes("/alpha/generate")) return sseResponse([finishEvent()])
+          if (call.url.includes("/v1/generate")) return sseResponse([finishEvent()])
           return new Response("not found", { status: 404 })
         })
         const provider = createCommandCode({ apiKey: "k", baseURL: "https://x", fetch, plan: "go" })
@@ -816,7 +820,7 @@ run([
       // legacy
       {
         const { fetch, calls } = makeSpy((call) => {
-          if (call.url.includes("/alpha/generate")) return sseResponse([finishEvent()])
+          if (call.url.includes("/v1/generate")) return sseResponse([finishEvent()])
           return new Response("not found", { status: 404 })
         })
         const provider = createCommandCode({ apiKey: "k", baseURL: "https://x", fetch, plan: "go" })
@@ -916,7 +920,7 @@ run([
       // legacy
       {
         const { fetch } = makeSpy((call) => {
-          if (call.url.includes("/alpha/generate")) return sseResponse([finishEvent()])
+          if (call.url.includes("/v1/generate")) return sseResponse([finishEvent()])
           return new Response("not found", { status: 404 })
         })
         const provider = createCommandCode({ apiKey: "k", baseURL: "https://x", fetch, plan: "go" })
@@ -1002,7 +1006,7 @@ run([
         return message
       }
       const withoutUrl = (message: string) => message.replace(/ \(POST [^)]*\)$/, "")
-      const legacyMsg = await errorPartOf("/alpha/generate", "go")
+      const legacyMsg = await errorPartOf("/v1/generate", "go")
       await withEnvVars({ COMMANDCODE_PLAN: "goat" }, async () => {
         const oaMsg = await errorPartOf("/provider/v1/chat/completions", undefined)
         const antMsg = await errorPartOf("/provider/v1/messages", undefined)
@@ -1030,7 +1034,7 @@ run([
               headers: { "content-type": "application/json", "retry-after": "0" },
             })
           }
-          if (endpoint === "/alpha/generate") return sseResponse([finishEvent()])
+          if (endpoint === "/v1/generate") return sseResponse([finishEvent()])
           if (endpoint.includes("chat/completions"))
             return sseResponse([openAIChunk("hi"), openAIFinishChunk()])
           return sseResponse([anthropicContentBlockDelta("hi"), anthropicMessageDelta()])
@@ -1051,7 +1055,7 @@ run([
         )
         return calls.filter((c) => c.url.includes(endpoint)).length
       }
-      assertEqual(await runRetry("/alpha/generate", "go"), 2)
+      assertEqual(await runRetry("/v1/generate", "go"), 2)
       await withEnvVars({ COMMANDCODE_PLAN: "goat" }, async () => {
         assertEqual(await runRetry("/provider/v1/chat/completions", undefined), 2)
         assertEqual(await runRetry("/provider/v1/messages", undefined), 2)
@@ -1085,9 +1089,9 @@ run([
           message: err.error?.message ?? "",
         }
       }
-      const legacy = await runOnce("/alpha/generate", "go")
+      const legacy = await runOnce("/v1/generate", "go")
       assertEqual(legacy.calls, 1)
-      assert(legacy.message.includes("(POST https://x/alpha/generate)"), legacy.message)
+      assert(legacy.message.includes("(POST https://x/v1/generate)"), legacy.message)
       await withEnvVars({ COMMANDCODE_PLAN: "goat" }, async () => {
         const providerResult = await runOnce("/provider/v1/chat/completions", undefined)
         assertEqual(providerResult.calls, 1)
@@ -1146,7 +1150,7 @@ run([
       // arrives; the stream then stalls so the outer abort interrupts the read.
       const stalledSse = (call: SpyCall): Response => {
         const enc = new TextEncoder()
-        const event = call.url.includes("/alpha/generate") ? textDelta("hi") : openAIChunk("hi")
+        const event = call.url.includes("/v1/generate") ? textDelta("hi") : openAIChunk("hi")
         const body = new ReadableStream<Uint8Array>({
           start(controller) {
             controller.enqueue(enc.encode(`data: ${JSON.stringify(event)}\n\n`))

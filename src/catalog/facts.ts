@@ -8,9 +8,9 @@
 // `npm run refresh:snapshot`.
 
 export const FACTS_SOURCE_URL = "https://api.commandcode.ai/provider/v1/models?view=client"
-export const FACTS_CATALOG_VERSION = "87b07873b8a72c369f9068a96ef7bfd7047a3733d9dffcdc7558c209de3cca33"
-export const FACTS_PACKAGE_VERSION = "1.94.0"
-export const FACTS_LAST_REFRESHED = "2026-12-03"
+export const FACTS_CATALOG_VERSION = "8627de616f75dd197bf4d899c2a5187a13df2a686f18fd61fe6219d283465119"
+export const FACTS_PACKAGE_VERSION = "1.96.2"
+export const FACTS_LAST_REFRESHED = "2026-12-15"
 
 export const MODEL_EFFORTS: Readonly<Record<string, readonly string[]>> = {
   "claude-sonnet-5-5": ["low","medium","high","xhigh","max"],
@@ -25,6 +25,7 @@ export const MODEL_EFFORTS: Readonly<Record<string, readonly string[]>> = {
   "claude-opus-4-7": ["low","medium","high","xhigh","max"],
   "claude-haiku-5-5": ["low","medium","high","xhigh","max"],
   "gpt-6-astra": ["low","medium","high","xhigh","max"],
+  "gpt-6.3-astra": ["low","medium","high","xhigh","max"],
   "gpt-6.2-astra": ["low","medium","high","xhigh","max"],
   "gpt-6.2-sol": ["low","medium","high","xhigh","max"],
   "gpt-6.1-sol": ["low","medium","high","xhigh","max"],
@@ -55,6 +56,9 @@ export const MODEL_EFFORTS: Readonly<Record<string, readonly string[]>> = {
   "minimax/minimax-m4": ["low","medium","high","xhigh","max"],
   "minimax/minimax-m3.1-flash": ["low","medium","high","xhigh","max"],
   "MiniMaxAI/MiniMax-M3": ["low","medium","high"],
+  "xiaomi/mimo-v2.6-pro": ["high"],
+  "xiaomi/mimo-v2.6-pro-ultraspeed": ["high"],
+  "xiaomi/mimo-v2.6-flash": ["high"],
   "Qwen/Qwen4-Max": ["low","high","xhigh"],
   "Qwen/Qwen3.8-Omni-Flash": ["low","medium","xhigh"],
   "Qwen/Qwen3.8-Max-Prime": ["low","medium","xhigh"],
@@ -81,6 +85,7 @@ export const MODEL_EFFORTS: Readonly<Record<string, readonly string[]>> = {
   "thinkingmachines/inkling-2-small": ["low","medium","high","max"],
   "reflection/beam-contributor:free": ["low","medium","high","xhigh","max"],
   "stealth/glyph-cluster:free": ["low","medium","high","xhigh"],
+  "stealth/crux-alpha:free": ["high"],
   "inclusionai/ling-3.1-flash": ["low","medium","high"],
   "inclusionai/ling-3.1-flash-1019": ["low","medium","high"],
   "meta/muse-spark-1.1": ["low","medium","high","xhigh"],
@@ -91,12 +96,14 @@ export const MODEL_EFFORTS: Readonly<Record<string, readonly string[]>> = {
   "meta/muse-spark-open": ["low","medium","high"],
   "meta/muse-wonder-1.0": ["low","medium","high","xhigh"],
   "meta/muse-ember": ["low","medium","high","xhigh","max"],
+  "meta/muse-ember-1.1": ["low","medium","high","xhigh","max"],
   "xai/grok-4.5": ["low","medium","high"],
   "xai/grok-4.6": ["low","medium","high","xhigh"],
   "xai/grok-4.7": ["low","medium","high","xhigh"],
   "mistral/mistral-large-4": ["low","medium","high"],
   "amazon/ergo-1.0": ["low","medium","high","xhigh","max"],
   "subquadratic/subq-savant-1.4": ["low","high","max"],
+  "subquadratic/subq-savant-1.4:free": ["low","high","max"],
 }
 
 export const MODEL_COSTS: Readonly<
@@ -115,6 +122,7 @@ export const MODEL_COSTS: Readonly<
   "claude-haiku-5-5": { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 },
   "claude-haiku-4-5-20251001": { input: 1, output: 5, cacheRead: 0.1, cacheWrite: 1.25 },
   "gpt-6-astra": { input: 10, output: 50, cacheRead: 1, cacheWrite: 12.5 },
+  "gpt-6.3-astra": { input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10 },
   "gpt-6.2-astra": { input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10 },
   "gpt-6.2-sol": { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
   "gpt-6.1-sol": { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
@@ -134,7 +142,7 @@ export const MODEL_COSTS: Readonly<
   "deepseek/deepseek-v4-flash-fast": { input: 0.28, output: 0.56, cacheRead: 0.07, cacheWrite: 0 },
   "deepseek/deepseek-v4.1-flash": { input: 0.15, output: 0.6, cacheRead: 0.003, cacheWrite: 0 },
   "deepseek/deepseek-v4.1-flash-fast": { input: 0.16, output: 0.58, cacheRead: 0.016, cacheWrite: 0 },
-  "deepseek/deepseek-v4.1-flash-ultrafast": { input: 2.4, output: 9.6, cacheRead: 0.048, cacheWrite: 0 },
+  "deepseek/deepseek-v4.1-flash-ultrafast": { input: 1.2, output: 4.8, cacheRead: 0.024, cacheWrite: 0 },
   "moonshotai/Kimi-K3.1-Pro": { input: 2, output: 10, cacheRead: 0.2, cacheWrite: 0 },
   "moonshotai/Kimi-K3": { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 0 },
   "moonshotai/Kimi-K2.7-Code": { input: 0.95, output: 4, cacheRead: 0.19, cacheWrite: 0 },
@@ -194,9 +202,10 @@ export const MODEL_COSTS: Readonly<
   "thinkingmachines/inkling-small": { input: 0.5, output: 1.2, cacheRead: 0.1, cacheWrite: 0 },
   "thinkingmachines/inkling-2-mini": { input: 0.075, output: 0.3, cacheRead: 0.015, cacheWrite: 0 },
   "thinkingmachines/inkling-2-small": { input: 0.3, output: 1, cacheRead: 0.03, cacheWrite: 0 },
-  "recursive/flint-v1.0:free": { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+  "recursive/flint-v1.1:free": { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
   "reflection/beam-contributor:free": { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
   "stealth/glyph-cluster:free": { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+  "stealth/crux-alpha:free": { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
   "inclusionai/ling-3.1-flash": { input: 0.3, output: 0.9, cacheRead: 0.06, cacheWrite: 0 },
   "inclusionai/ling-3.1-flash-1019": { input: 0.3, output: 0.9, cacheRead: 0.06, cacheWrite: 0 },
   "meta/muse-spark-1.1": { input: 1.25, output: 4.25, cacheRead: 0.15, cacheWrite: 0 },
@@ -207,12 +216,14 @@ export const MODEL_COSTS: Readonly<
   "meta/muse-spark-open": { input: 1.25, output: 4.25, cacheRead: 0.15, cacheWrite: 0 },
   "meta/muse-wonder-1.0": { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 0 },
   "meta/muse-ember": { input: 0.1, output: 0.5, cacheRead: 0.004, cacheWrite: 0 },
+  "meta/muse-ember-1.1": { input: 0.07, output: 0.35, cacheRead: 0.002, cacheWrite: 0 },
   "xai/grok-4.5": { input: 2, output: 6, cacheRead: 0.5, cacheWrite: 0 },
   "xai/grok-4.6": { input: 2, output: 6, cacheRead: 0.5, cacheWrite: 0 },
   "xai/grok-4.7": { input: 2, output: 6, cacheRead: 0.5, cacheWrite: 0 },
   "mistral/mistral-large-4": { input: 1.36, output: 4.18, cacheRead: 0.14, cacheWrite: 0 },
-  "amazon/ergo-1.0": { input: 1, output: 3, cacheRead: 0.03, cacheWrite: 1.25 },
+  "amazon/ergo-1.0": { input: 1, output: 3, cacheRead: 0.03, cacheWrite: 0 },
   "subquadratic/subq-savant-1.4": { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0 },
+  "subquadratic/subq-savant-1.4:free": { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 }
 
 export const MODEL_INPUT_MODALITIES: Readonly<
@@ -231,6 +242,7 @@ export const MODEL_INPUT_MODALITIES: Readonly<
   "claude-haiku-5-5": ["text","image"],
   "claude-haiku-4-5-20251001": ["text","image"],
   "gpt-6-astra": ["text","image"],
+  "gpt-6.3-astra": ["text","image"],
   "gpt-6.2-astra": ["text","image"],
   "gpt-6.2-sol": ["text","image"],
   "gpt-6.1-sol": ["text","image"],
@@ -293,6 +305,7 @@ export const MODEL_INPUT_MODALITIES: Readonly<
   "thinkingmachines/inkling-small": ["text","image"],
   "thinkingmachines/inkling-2-mini": ["text","image"],
   "thinkingmachines/inkling-2-small": ["text","image"],
+  "stealth/crux-alpha:free": ["text","image"],
   "meta/muse-spark-1.1": ["text","image"],
   "meta/muse-spark-1.2": ["text","image"],
   "meta/muse-spark-1.2-contributor": ["text","image"],
@@ -301,9 +314,11 @@ export const MODEL_INPUT_MODALITIES: Readonly<
   "meta/muse-spark-open": ["text","image"],
   "meta/muse-wonder-1.0": ["text","image"],
   "meta/muse-ember": ["text","image"],
+  "meta/muse-ember-1.1": ["text","image"],
   "xai/grok-4.5": ["text","image"],
   "xai/grok-4.6": ["text","image"],
   "xai/grok-4.7": ["text","image"],
   "mistral/mistral-large-4": ["text","image"],
   "subquadratic/subq-savant-1.4": ["text","image"],
+  "subquadratic/subq-savant-1.4:free": ["text","image"],
 }

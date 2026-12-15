@@ -21,17 +21,19 @@
 // through the existing peak/off-peak and over-context fields (no second band
 // parser is built — the bands stay in the RSC path, issue #129).
 //
-// Cell grammar (verified against the live page 2026-11-18; upstream
-// dropped the Tok/s column between the 2026-09-26 and 2026-09-28 captures,
-// then the Intelligence column by 2026-11-18 — the table is 7 cells now,
-// with the rates and Caps one left of the 8-cell layout). Retired/ended
-// models render as a 5-cell history row (verified live 2026-12-04):
-//   - header: Model | Context | Input | Output | Cache read | Cache write |
-//     Caps
+// Cell grammar (verified against the live page 2026-12-15; upstream dropped
+// the Tok/s column between the 2026-09-26 and 2026-09-28 captures, dropped
+// the Intelligence column by 2026-11-18, and restored it by 2026-12-15 — so
+// an active row is 8 cells again, while the 7-cell layout remains accepted).
+// Retired/ended models render as a 5-cell history row (verified live
+// 2026-12-04):
+//   - header (8-cell): Model | Context | Intelligence | Input | Output |
+//     Cache read | Cache write | Caps (the 7-cell layout omits Intelligence,
+//     with the rates and Caps one cell left)
 //   - history row: Model | Context | served span | status badge | successor
 //     link or "—" — no rates and no Caps cell, so it carries no enrichment
 //     and is skipped (never an error). Matched structurally below so a
-//     genuine 7→5 column drop still fails loudly.
+//     genuine active-row column drop still fails loudly.
 //   - name cell: `<a href="/models/<slug>">Name</a>` — extract the clean
 //     display name from the link text ONLY (discount badges, off-peak
 //     notes and deal markers live in sibling elements of the cell and are
@@ -194,12 +196,20 @@ export function parseModelsPage(html) {
         continue
       }
       throw new Error(
-        `could not parse models page: row for "${cleanText(nameCell).slice(0, 60)}" has ${cells.length} cells, expected 7`,
+        `could not parse models page: row for "${cleanText(nameCell).slice(0, 60)}" has ${cells.length} cells, expected 7 or 8`,
+      )
+    }
+    if (cells.length !== 7 && cells.length !== 8) {
+      throw new Error(
+        `could not parse models page: row for "${cleanText(nameCell).slice(0, 60)}" has ${cells.length} cells, expected 7 or 8`,
       )
     }
     const contextRaw = cleanText(cells[1])
     const context = contextRaw === "—" || contextRaw === "-" ? null : contextRaw
-    const capsLabel = cells[6].match(/aria-label="([^"]+)"/)?.[1]
+    // The active-row layouts share the same tail: four rate cells followed
+    // by Caps; the 8-cell layout only inserts Intelligence before Input.
+    const rateStart = cells.length - 5
+    const capsLabel = cells[cells.length - 1].match(/aria-label="([^"]+)"/)?.[1]
     if (!capsLabel) {
       throw new Error(`could not parse models page: row ${name} has no caps aria-label`)
     }
@@ -208,10 +218,10 @@ export function parseModelsPage(html) {
     const crossed = { input: null, output: null }
     let banded = false
     const COLUMNS = [
-      [2, "input"],
-      [3, "output"],
-      [4, "cacheRead"],
-      [5, "cacheWrite"],
+      [rateStart, "input"],
+      [rateStart + 1, "output"],
+      [rateStart + 2, "cacheRead"],
+      [rateStart + 3, "cacheWrite"],
     ]
     for (const [index, key] of COLUMNS) {
       const parsed = parseRateCell(cells[index])
@@ -221,11 +231,11 @@ export function parseModelsPage(html) {
       if (/context price bands/.test(cells[index])) banded = true
     }
     if (banded) {
-      const bandLabel =
-        cells[2].match(/aria-label="([^"]*context price bands)"/)?.[1] ??
-        cells[3].match(/aria-label="([^"]*context price bands)"/)?.[1] ??
-        cells[4].match(/aria-label="([^"]*context price bands)"/)?.[1] ??
-        cells[5].match(/aria-label="([^"]*context price bands)"/)?.[1]
+      let bandLabel
+      for (let index = rateStart; index < rateStart + 4; index++) {
+        bandLabel = cells[index].match(/aria-label="([^"]*context price bands)"/)?.[1]
+        if (bandLabel !== undefined) break
+      }
       notes.push(
         `models-page: ${name} — banded pricing (${bandLabel ?? "footnote marker"}); base rate shipped, verify against RSC peak/off-peak and over-context fields`,
       )
@@ -301,6 +311,7 @@ export const SLUG_TO_SNAPSHOT_ID = {
   "gpt-6-1-terra": "gpt-6.1-terra",
   "gpt-6-2-astra": "gpt-6.2-astra",
   "gpt-6-2-sol": "gpt-6.2-sol",
+  "gpt-6-3-astra": "gpt-6.3-astra",
   "claude-fable-5-2": "claude-fable-5-2",
   "claude-fable-5-1": "claude-fable-5-1",
   "claude-fable-5": "claude-fable-5",
@@ -319,10 +330,11 @@ export const SLUG_TO_SNAPSHOT_ID = {
   "claude-haiku-4-5": "claude-haiku-4-5-20251001",
   "claude-haiku-5-5": "claude-haiku-5-5",
   "beam-contributor-free": "reflection/beam-contributor:free",
+  "crux-alpha-free": "stealth/crux-alpha:free",
   "deepseek-v4-1-flash-fast": "deepseek/deepseek-v4.1-flash-fast",
   "deepseek-v4-1-flash-ultrafast": "deepseek/deepseek-v4.1-flash-ultrafast",
   "ergo-1-0": "amazon/ergo-1.0",
-  "flint-v1-0-free": "recursive/flint-v1.0:free",
+  "flint-v1-1-free": "recursive/flint-v1.1:free",
   "fugu-ultra": "sakana/fugu-ultra",
   "gemini-3-1-flash-lite": "google/gemini-3.1-flash-lite",
   "gemini-3-5-flash": "google/gemini-3.5-flash",
@@ -378,6 +390,7 @@ export const SLUG_TO_SNAPSHOT_ID = {
   "minimax-m4": "minimax/minimax-m4",
   "mistral-large-4": "mistral/mistral-large-4",
   "muse-ember": "meta/muse-ember",
+  "muse-ember-1-1": "meta/muse-ember-1.1",
   "muse-spark-1-1": "meta/muse-spark-1.1",
   "muse-spark-1-2": "meta/muse-spark-1.2",
   "muse-spark-1-2-contributor": "meta/muse-spark-1.2-contributor",
@@ -404,6 +417,7 @@ export const SLUG_TO_SNAPSHOT_ID = {
   "step-3-7-flash": "stepfun/Step-3.7-Flash",
   "step-5": "stepfun/Step-5",
   "subq-savant-1-4": "subquadratic/subq-savant-1.4",
+  "subq-savant-1-4-free": "subquadratic/subq-savant-1.4:free",
   "tencent-hy3": "tencent/hy3-paid",
 }
 

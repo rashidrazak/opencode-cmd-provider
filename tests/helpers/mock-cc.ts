@@ -1,7 +1,7 @@
 // tests/helpers/mock-cc.ts — in-process mock Command Code server (PLAN #3 Part A)
 //
 // Used by the stream tests here and by integration tests in #8/#9 and the
-// E2E harness in #12. Emulates POST /alpha/generate (SSE) and
+// E2E harness in #12. Emulates POST /v1/generate (SSE) and
 // GET /provider/v1/models, and records request hits.
 import { createServer, type Server } from "node:http"
 import type { AddressInfo } from "node:net"
@@ -26,15 +26,15 @@ export interface MockCcOptions {
   catalogRaw?: string
   /** status for GET /provider/v1/models?view=client (unreachable-catalog tests) */
   catalogStatus?: number
-  /** events to emit for POST /alpha/generate; last event wins for infinite repetition */
+  /** events to emit for POST /v1/generate; last event wins for infinite repetition */
   stream?: MockEvents
   status?: number
   errorBody?: string
-  /** Retry-After seconds sent with a non-OK /alpha/generate response (mirrored on provider endpoints) */
+  /** Retry-After seconds sent with a non-OK /v1/generate response (mirrored on provider endpoints) */
   retryAfter?: number
-  /** how many consecutive error responses /alpha/generate serves before falling through to stream (default: always error) */
+  /** how many consecutive error responses /v1/generate serves before falling through to stream (default: always error) */
   generateErrorCount?: number
-  /** called with the parsed /alpha/generate request body, headers, and the raw
+  /** called with the parsed /v1/generate request body, headers, and the raw
    * body as it arrived (byte-level assertions, e.g. a continuation re-POSTing
    * the same bytes) */
   onGenerate?: (
@@ -275,7 +275,7 @@ export function startMockCc(
         res.end(JSON.stringify(options.credits))
         return
       }
-      if (req.url === "/alpha/generate" && req.method === "POST") {
+      if (req.url === "/v1/generate" && req.method === "POST") {
         hits.generate++
         options.onGenerate?.(
           body ? (JSON.parse(body) as Record<string, unknown>) : {},
@@ -638,6 +638,34 @@ export function liveMessagesUpgradeBody(): string {
 export function liveChatUpgradeBody(): string {
   return JSON.stringify({
     error: { code: "upgrade_required", message: LIVE_PLAN_MESSAGE },
+  })
+}
+
+/**
+ * The live `$1 Go` harness-restriction message (issue #379): the Provider API
+ * refuses the Go tier because it is only allowed in Command Code's own
+ * harnesses. `/messages` carries the Anthropic envelope without a code, while
+ * `/chat/completions` adds `"code":"upgrade_required"`.
+ */
+const GO_HARNESS_MESSAGE =
+  "This method is not allowed. The $1 Go plan can only be used in the Command Code harness: the Command Code CLI, the desktop app and the VS Code extension. Use your subscription in Command Code, upgrade to GOAT or above for API access from other harnesses, or use MOAT to use the API without usage limits, anywhere. See https://commandcode.ai/pricing"
+
+/** The live `/provider/v1/messages` Go harness 403 (issue #379). */
+export function goHarnessForbiddenMessagesBody(): string {
+  return JSON.stringify({
+    type: "error",
+    error: { type: "permission_error", message: GO_HARNESS_MESSAGE },
+  })
+}
+
+/** The live `/provider/v1/chat/completions` Go harness 403 (issue #379). */
+export function goHarnessForbiddenChatBody(): string {
+  return JSON.stringify({
+    error: {
+      code: "upgrade_required",
+      type: "permission_error",
+      message: GO_HARNESS_MESSAGE,
+    },
   })
 }
 

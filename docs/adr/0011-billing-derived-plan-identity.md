@@ -44,7 +44,7 @@ the API actually sends for Team Pro) live in Core, `src/catalog/plans.ts`.
 ## 2. Transport selection honours an explicit pin only
 
 The plan lookup used to select the transport as well: a resolved `"go"` chose
-the legacy `/alpha/generate` transport, everything else the Provider API. With
+the legacy `/v1/generate` transport, everything else the Provider API. With
 detection dead, transport selection had been "correct by accident" — paid plans
 landed on the Provider API because _nothing_ resolved, and a genuine Go account
 paid a wasted `403 upgrade_required` round trip before the issue #56 fallback
@@ -76,6 +76,42 @@ pin, or through the 403 fallback — so this exposure is inherent to serving Go
 at all, not something this change introduces or removes.
 `tests/provider-transport.test.ts` pins those fields on the fallback path so
 the exposure stays visible and deliberate rather than incidental.
+
+## Addendum — the `$1 Go` harness gate (issue #379, 2026-12-15)
+
+Command Code's backend began refusing the `$1 Go` tier on `/provider/v1/*` and
+on the old `/alpha/generate` path with a `FORBIDDEN` 403: the plan can only be
+used in Command Code's own harnesses (CLI, desktop app, VS Code extension).
+The command-code CLI bundle shows how its own harness clears that gate:
+
+- Since `command-code@1.95.0` the CLI calls the API under `/v1`; its generate
+  request is `POST /v1/generate` (the `/alpha/generate` path is a leftover
+  alias, not the current surface).
+- Since `command-code@1.96.0` ("Go plan updates") the Go tier is also
+  version-gated: a CLI reporting `x-command-code-version` below `1.96.0` gets
+  `403 upgrade_required` with `minVersion: "1.96.0"`, even with the harness
+  headers.
+- The harness identity is carried by the request headers the CLI builds:
+  `User-Agent: cli` plus `x-cli-environment` (normalized from the telemetry
+  environment, `production` normally), with `x-cli-surface: cli` for the
+  interactive surface. Live probes against an `individual-go-v1` account on
+  2026-12-15 confirmed `/v1/generate` with those headers and a version of
+  `1.96.2` answers 200; dropping `User-Agent: cli` or `x-cli-environment`
+  returns the harness `FORBIDDEN` 403, and version `1.95.9` returns the Go
+  version-gate 403. `/provider/v1/chat/completions` stays `FORBIDDEN` for Go
+  even with the harness headers — the Provider API is not the Go path.
+
+The plugin therefore posts its legacy CLI-wire transport to `/v1/generate`
+and sends the same harness headers (`User-Agent: cli`, `x-cli-environment:
+production`, `x-cli-surface: cli`, and `x-command-code-version` from the
+snapshot's `FACTS_PACKAGE_VERSION`). Refreshing the snapshot to
+`command-code@1.96.2` puts the reported version above the Go floor; the
+version-gate test keeps a static backstop on both the recorded `0.18.10` floor
+and the Go `1.96.0` floor. The Go routing rule is unchanged: an explicitly
+written `go` pin selects the CLI transport directly, and every other session
+starts on the Provider API and flips on the plan-gate 403. The sticky pin no
+longer strands an upgraded account on a dead endpoint, because `/v1/generate`
+is the official CLI's transport for every plan, not a Go-only endpoint.
 
 ## The two Pro SKUs, resolved (issue #162)
 

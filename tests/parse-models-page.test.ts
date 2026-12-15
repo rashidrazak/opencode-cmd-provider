@@ -77,6 +77,31 @@ run([
   ],
 
   [
+    "parseModelsPage accepts the 8-cell layout with the restored Intelligence column",
+    () => {
+      const html = `<table><tr>
+<td><a href="/models/gpt-6-3-astra">GPT-6.3 Astra</a></td>
+<td><span>1.1M</span></td>
+<td><span>64.0</span></td>
+<td><span>$8.00<button type="button" aria-label="GPT-6.3 Astra: 2 context price bands">+<!-- -->1</button></span></td>
+<td><span>$40.00</span></td><td><span>$0.40</span></td><td><span>$10.00</span></td>
+<td><button type="button" aria-label="Capabilities: Text input, Vision, Reasoning"></button></td>
+</tr></table>`
+      const { rows, notes } = parseModelsPage(html)
+      assertEqual(rows.length, 1)
+      assertEqual(rows[0].name, "GPT-6.3 Astra")
+      assertEqual(rows[0].context, "1.1M")
+      assertEqual(rows[0].rates, { input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10 })
+      assertEqual(rows[0].caps, { text: true, vision: true, reasoning: true })
+      assertEqual(rows[0].banded, true)
+      assert(
+        notes.some((n) => n.includes("GPT-6.3 Astra") && n.includes("2 context price bands")),
+        `expected a banded-pricing note, got: ${notes.join(" | ")}`,
+      )
+    },
+  ],
+
+  [
     "parseModelsPage extracts the coarse Context string and deals' struck crossed prices",
     () => {
       const { rows } = parseModelsPage(PAGE)
@@ -345,7 +370,7 @@ run([
 <td><span>1.1M</span></td>
 <td><span>$10.00</span></td><td><span>$50.00</span></td><td><span>$1.00</span></td>
 </tr></table>`
-      throws(() => parseModelsPage(html), /has 5 cells, expected 7/)
+      throws(() => parseModelsPage(html), /has 5 cells, expected 7 or 8/)
     },
   ],
 
@@ -419,9 +444,9 @@ run([
     async () => {
       // Upstream value moves must surface as refresh diffs, never red
       // tests — so this asserts *shape* over the real captured page, not
-      // values: active rows parse with the 7-cell shape (retired rows in the
-      // 5-cell history shape are skipped), the Caps bits are within the four
-      // combos, and slugs known to the pinned map resolve.
+      // values: active rows parse with the 7- or 8-cell shape (retired rows in
+      // the 5-cell history shape are skipped), the Caps bits are within the
+      // four combos, and slugs known to the pinned map resolve.
       // A NEW slug (upstream added a model after the map was pinned) is
       // reported as a pending note, not a failure — enrichment must never
       // block shipping (#129); the map gains the entry on the next pin.

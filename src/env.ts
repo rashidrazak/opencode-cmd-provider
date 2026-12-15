@@ -10,7 +10,7 @@ export function getApiBase(env: NodeJS.ProcessEnv = process.env): string {
  * Provider API docs: "the same opt-in the CLI exposes via CMD_ZDR=1"). Only
  * the exact value `1` opts in — unset, empty, `0`, or any other value leaves
  * ZDR off, so no `x-cmd-zdr` header is ever sent unless the user explicitly
- * asked for it. The legacy /alpha/generate transport never sends the header
+ * asked for it. The legacy /v1/generate transport never sends the header
  * regardless of this value.
  */
 export function getCmdZdr(env: NodeJS.ProcessEnv = process.env): boolean {

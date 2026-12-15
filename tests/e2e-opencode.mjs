@@ -72,7 +72,7 @@ const server = createServer((req, res) => {
       )
       return
     }
-    if (req.url === "/alpha/generate") {
+    if (req.url === "/v1/generate") {
       received.push(JSON.parse(body))
       res.writeHead(200, { "content-type": "text/event-stream" })
       res.write(
@@ -147,7 +147,7 @@ if (!out.stdout.includes("hello from command code")) {
   process.exit(1)
 }
 if (received.length === 0) {
-  console.error("no /alpha/generate request received")
+  console.error("no /v1/generate request received")
   process.exit(1)
 }
 console.log("ok - headless opencode completed a Command Code turn")
