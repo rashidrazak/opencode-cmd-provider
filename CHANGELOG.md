@@ -1,3 +1,21 @@
+## 2.5.1 - 2026-12-16
+
+Fixes the `$1 Go` plan request failure inside OpenCode after the 2.5.0 transport
+update.
+
+### Fixes
+
+- **Go-plan harness headers win over OpenCode's call headers**
+  ([#384](https://github.com/rashidrazak/opencode-cmd-provider/pull/384)):
+  OpenCode's model-request layer injects its own `User-Agent: opencode/...` and
+  session headers through call options, which overwrote the `User-Agent: cli`
+  required by Command Code's Go-plan gate. The `/v1/generate` transport now
+  strips harness identity keys from configured and per-call overlays and sets
+  `User-Agent: cli`, `x-cli-environment`, `x-cli-surface`, and
+  `x-command-code-version` last, while preserving unrelated host headers such
+  as `x-session-id`. Verified with a live OpenCode request capture and an
+  `individual-go-v1` account.
+
 ## 2.5.0 - 2026-12-16
 
 Restores `$1 Go` plan access on OpenCode and refreshes the bundled catalogs to
