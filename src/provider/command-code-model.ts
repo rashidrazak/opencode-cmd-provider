@@ -106,7 +106,7 @@ export interface CommandCodeModelOptions {
 }
 
 /**
- * The `x-command-code-version` the legacy `/alpha/generate` transport reports
+ * The `x-command-code-version` the legacy `/v1/generate` transport reports
  * (issue #173). The gateway version-gates this header — an absent, unparseable
  * or too-old value answers `403 upgrade_required` with a `minVersion` — so a
  * frozen literal drifts into a hard failure as upstream moves (the pre-#173
@@ -200,7 +200,7 @@ function requestFacts(url: string, status: number, credentialLabel: string | und
  * Internal marker (issue #56 safety net): the Provider API answered its
  * plan-gate `403` — the documented `upgrade_required` envelope, or the live
  * `/messages` `permission_error` phrasing that omits the code (issue #175).
- * The transport flips the session to the legacy `/alpha/generate` transport
+ * The transport flips the session to the legacy `/v1/generate` transport
  * and retries once. Never surfaced to callers — but it carries its failure
  * kind like every other transport-raised error, so the vocabulary in
  * `retry.ts` names the one failure the ladder never replays (issue #171).
@@ -385,7 +385,7 @@ interface TransportRequest {
 /** One transport pass: endpoint, request builder, event mapper, and whether the
  * Provider API plan-gate `403` on this endpoint flips the session to the
  * legacy transport. Only the Provider API descriptor flips; the legacy
- * descriptor never does, so a 403 on `/alpha/generate` — a stale-client
+ * descriptor never does, so a 403 on `/v1/generate` — a stale-client
  * version gate included — flows through the existing error pipeline instead of
  * re-entering the fallback (issue #56 "retries once"). */
 interface TransportDescriptor {
@@ -447,7 +447,7 @@ export class CommandCodeLanguageModel implements LanguageModelV3 {
    * Safety-net flag (issue #56): once the Provider API answers its plan-gate
    * `403` — the documented `upgrade_required` envelope or the code-less live
    * `/messages` body (issue #175) — the session is pinned to the legacy
-   * `/alpha/generate` transport for the lifetime of this model instance —
+   * `/v1/generate` transport for the lifetime of this model instance —
    * subsequent turns stay on legacy without re-hitting the Provider API (no
    * second 403). The Provider API has no path for Go-plan users (that is
    * exactly what the 403 documents), so the legacy transport is how every Go
@@ -674,11 +674,14 @@ export class CommandCodeLanguageModel implements LanguageModelV3 {
   }
 
   /**
-   * The legacy `/alpha/generate` headers, rebuilt per attempt off the
-   * descriptor (issue #171). `x-co-flag` was dropped in #173: it does not
-   * exist anywhere in `command-code@1.54.0` and is inert (identical responses
-   * with and without it). `User-Agent`, `x-session-id` and `traceparent` stay
-   * out on purpose — there is no session channel inside `doStream`, and their
+   * The legacy `/v1/generate` headers, rebuilt per attempt off the
+   * descriptor (issue #171). Since issue #379 the Go-plan gate admits only
+   * Command Code's own harnesses, identified by `User-Agent: cli` plus
+   * `x-cli-environment` and a CLI version of at least 1.96.0; the official
+   * CLI also sends `x-cli-surface: cli`. `x-co-flag` was dropped in #173: it
+   * does not exist anywhere in `command-code@1.54.0` and is inert (identical
+   * responses with and without it). `x-session-id` and `traceparent` stay out
+   * on purpose — there is no session channel inside `doStream`, and their
    * effect is unobservable.
    */
   private headersFor(
@@ -688,8 +691,10 @@ export class CommandCodeLanguageModel implements LanguageModelV3 {
     return {
       headers: {
         ...auth.headers,
+        "User-Agent": "cli",
         "x-command-code-version": COMMAND_CODE_CLI_VERSION,
         "x-cli-environment": "production",
+        "x-cli-surface": "cli",
         "x-project-slug": projectSlugFromPath(process.cwd()),
         "x-taste-learning": "true",
         ...this.options.headers,
@@ -762,7 +767,7 @@ export class CommandCodeLanguageModel implements LanguageModelV3 {
     // ZDR passthrough (issue #57): the Provider API honours the CLI's own
     // opt-in — CMD_ZDR=1 → every Provider API request carries x-cmd-zdr: 1
     // (https://commandcode.ai/docs/provider "Zero data retention (ZDR)").
-    // Only the exact value "1" opts in; the legacy /alpha/generate transport
+    // Only the exact value "1" opts in; the legacy /v1/generate transport
     // never sends the header (headersFor is untouched). The header's presence
     // is owned solely by the env opt-in, not by caller-supplied headers: with
     // CMD_ZDR=1 the value is forced to "1", and with it off any caller-supplied
@@ -776,7 +781,7 @@ export class CommandCodeLanguageModel implements LanguageModelV3 {
   }
 
   /**
-   * The legacy `/alpha/generate` descriptor, built the same way wherever it is
+   * The legacy `/v1/generate` descriptor, built the same way wherever it is
    * used: the session's transport, and the plan-gate fallback off the Provider
    * API. Only the flip differs between the two, and it is never the legacy
    * descriptor's own (issue #56).
@@ -788,7 +793,7 @@ export class CommandCodeLanguageModel implements LanguageModelV3 {
     // timestamp under the continuation, so the builder ignores the paused turn.
     const bodyStr = JSON.stringify(this.bodyFor(options))
     return {
-      url: `${this.apiBase()}/alpha/generate`,
+      url: `${this.apiBase()}/v1/generate`,
       requestFor: () => ({ bodyStr, ...this.headersFor(options) }),
       createParser: () => statelessParser(ccEventToStreamPart),
       isTerminalEvent: ccEventIsTerminal,
@@ -804,7 +809,7 @@ export class CommandCodeLanguageModel implements LanguageModelV3 {
     const url = this.providerEndpoint()
     // Safety net (issue #56): the plan-gate `403` — either envelope, issue
     // #175 — pins this session to the legacy transport and retries the same
-    // call once via POST {base}/alpha/generate with the legacy CLI wire
+    // call once via POST {base}/v1/generate with the legacy CLI wire
     // format. The legacy descriptor itself never flips, so the retry is
     // bounded to one.
     const legacyFallback = this.legacyDescriptor(options)
@@ -848,7 +853,7 @@ export class CommandCodeLanguageModel implements LanguageModelV3 {
    * The optional legacyFallback implements the issue #56 safety net: when the
    * Provider API answers its plan-gate `403` (Go plan, no API access — in
    * either endpoint's envelope, issue #175), the session is pinned to the
-   * legacy `/alpha/generate` transport and the same call retries once there —
+   * legacy `/v1/generate` transport and the same call retries once there —
    * the retry is bounded because only the provider descriptor carries
    * flipOnUpgradeRequired. The pin is sticky for the lifetime of this model
    * instance (no second Provider API hit on later turns).

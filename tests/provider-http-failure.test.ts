@@ -279,7 +279,7 @@ run([
       assert(APICallError.isInstance(error), "version gate surfaces as an APICallError")
       assertEqual(error.statusCode, 403)
       assertEqual(error.isRetryable, false)
-      assertEqual(error.url, "https://x/alpha/generate")
+      assertEqual(error.url, "https://x/v1/generate")
       assertEqual(error.responseHeaders?.["x-request-id"], "vg-1")
       assert(
         error.responseBody?.includes("out of date"),
@@ -346,7 +346,7 @@ run([
         const error = surfacedErrorOf(await collect(provider.languageModel("claude-sonnet-5")))
         assert(
           error.message.includes(
-            `(POST https://x/alpha/generate, credential: legacy file ${authPath})`,
+            `(POST https://x/v1/generate, credential: legacy file ${authPath})`,
           ),
           error.message,
         )
@@ -402,9 +402,7 @@ run([
         })
         const error = surfacedErrorOf(await collect(provider.languageModel("claude-sonnet-5")))
         assert(
-          error.message.includes(
-            "(POST https://x/alpha/generate, credential: COMMANDCODE_API_KEY)",
-          ),
+          error.message.includes("(POST https://x/v1/generate, credential: COMMANDCODE_API_KEY)"),
           error.message,
         )
         assert(!error.message.includes(sentinel), `message leaked the key: ${error.message}`)

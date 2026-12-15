@@ -20,7 +20,7 @@ export const CLASSIFICATION_SOURCE_URLS: ReadonlyArray<string> = [
   "https://commandcode.ai/docs/plans/pro",
 ]
 
-export const CLASSIFICATION_LAST_REFRESHED = "2026-12-03"
+export const CLASSIFICATION_LAST_REFRESHED = "2026-12-15"
 
 // Active capability overrides. Empty = upstream data is truth.
 // Every entry requires a written justification naming the upstream
@@ -79,10 +79,12 @@ export const MODEL_REASONING_CAPABILITY: Readonly<Record<string, boolean>> = {
   "gpt-6.1-terra": true,
   "gpt-6.2-astra": true,
   "gpt-6.2-sol": true,
+  "gpt-6.3-astra": true,
   "inclusionai/ling-3.1-flash": true,
   "inclusionai/ling-3.1-flash-1019": true,
   "meituan/LongCat-2.0": true,
   "meta/muse-ember": true,
+  "meta/muse-ember-1.1": true,
   "meta/muse-spark-1.1": true,
   "meta/muse-spark-1.2": true,
   "meta/muse-spark-1.2-contributor": true,
@@ -117,14 +119,16 @@ export const MODEL_REASONING_CAPABILITY: Readonly<Record<string, boolean>> = {
   "Qwen/Qwen3.8-Max-Prime": true,
   "Qwen/Qwen3.8-Omni-Flash": true,
   "Qwen/Qwen4-Max": true,
-  "recursive/flint-v1.0:free": true,
+  "recursive/flint-v1.1:free": true,
   "reflection/beam-contributor:free": true,
   "sakana/fugu-ultra": true,
+  "stealth/crux-alpha:free": true,
   "stealth/glyph-cluster:free": true,
   "stepfun/Step-3.5-Flash": true,
   "stepfun/Step-3.7-Flash": true,
   "stepfun/Step-5": true,
   "subquadratic/subq-savant-1.4": true,
+  "subquadratic/subq-savant-1.4:free": true,
   "tencent/hy3-paid": true,
   "tencent/hy4": true,
   "tencent/hy4-flash": true,
@@ -136,9 +140,9 @@ export const MODEL_REASONING_CAPABILITY: Readonly<Record<string, boolean>> = {
   "xai/grok-4.5": true,
   "xai/grok-4.6": true,
   "xai/grok-4.7": true,
-  "xiaomi/mimo-v2.6-flash": false,
-  "xiaomi/mimo-v2.6-pro": false,
-  "xiaomi/mimo-v2.6-pro-ultraspeed": false,
+  "xiaomi/mimo-v2.6-flash": true,
+  "xiaomi/mimo-v2.6-pro": true,
+  "xiaomi/mimo-v2.6-pro-ultraspeed": true,
   "z-ai/glm-5.3-flash": true,
   "z-ai/glm-5.3-flashx": true,
   "zai-org/GLM-5": false,

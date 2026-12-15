@@ -1940,7 +1940,7 @@ run([
     async () => {
       const mock = await startMockCc({ stream: [textDelta("hi"), finishEvent(), eventsEnd] })
       try {
-        const res = await fetch(`${mock.url}/alpha/generate`, {
+        const res = await fetch(`${mock.url}/v1/generate`, {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ model: "test" }),

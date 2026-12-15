@@ -106,7 +106,7 @@ function withBaseEnv(base: string | undefined, fn: () => Promise<void> | void): 
 }
 
 /**
- * The `/alpha/generate` script of a turn that pauses once and finishes in its
+ * The `/v1/generate` script of a turn that pauses once and finishes in its
  * continuation (issue #172): the first request reports 10/4 and `pause_turn`,
  * the second 3/5 and `end_turn`. The budget of a paused turn is what the two
  * tests using it assert — one at the `doStream` seam, one at `doGenerate`'s.
@@ -334,7 +334,7 @@ run([
               { role: "user", content: "hi" },
             ])
             assertEqual(mock.hits.chatCompletions, 1, `alias ${alias} should hit chat/completions`)
-            assertEqual(mock.hits.generate, 0, `alias ${alias} no /alpha/generate`)
+            assertEqual(mock.hits.generate, 0, `alias ${alias} no /v1/generate`)
             assertEqual(mock.hits.messages, 0, `alias ${alias} not messages`)
             const finish = parts.find((p) => p.type === "finish")
             assert(finish, `alias ${alias} finish`)
@@ -346,7 +346,7 @@ run([
     },
   ],
   [
-    "provider routing: go plan stays on legacy /alpha/generate",
+    "provider routing: go plan stays on legacy /v1/generate",
     async () => {
       await withEnv("go", async () => {
         const mock = await startMockCc({
@@ -1263,7 +1263,7 @@ run([
       // same prefix sent as a system block array with `cache_control` wrote
       // 7142 tokens cold and read them back warm for 13 fresh tokens. The
       // breakpoint is what makes the prefix reusable. The legacy
-      // `/alpha/generate` body keeps its plain-string `params.system`, pinned
+      // `/v1/generate` body keeps its plain-string `params.system`, pinned
       // in tests/provider-parity.test.ts — the gateway injects its own 1h
       // breakpoint there, so the port would be inert.
       await withEnv("pro", async () => {
@@ -1349,7 +1349,7 @@ run([
     },
   ],
   [
-    "provider: exactly one provider endpoint per call — no /alpha/generate traffic",
+    "provider: exactly one provider endpoint per call — no /v1/generate traffic",
     async () => {
       await withEnv("max20", async () => {
         const mock = await startMockCc({
@@ -1414,7 +1414,7 @@ run([
           seen.some((u) => u.includes("/provider/v1/chat/completions")),
           "saw chat completions endpoint",
         )
-        assert(!seen.some((u) => u.includes("/alpha/generate")), "no legacy endpoint")
+        assert(!seen.some((u) => u.includes("/v1/generate")), "no legacy endpoint")
 
         seen.length = 0
         const fakeFetch2: typeof fetch = async (input, _init) => {
@@ -1677,7 +1677,7 @@ run([
                 { role: "user", content: "hi" },
               ])
               assertEqual(mock.hits.chatCompletions, 1, `pin ${plan} → chat/completions`)
-              assertEqual(mock.hits.generate, 0, `pin ${plan} no /alpha/generate`)
+              assertEqual(mock.hits.generate, 0, `pin ${plan} no /v1/generate`)
               assertEqual(mock.hits.subscriptions, 0, `pin ${plan} consults no billing endpoint`)
             },
           )
@@ -1862,7 +1862,7 @@ run([
           const fakeFetch: typeof fetch = async (input, init) => {
             const url = typeof input === "string" ? input : (input as URL).toString()
             seen.push({ url, headers: headersToRecord(init?.headers) })
-            if (url.includes("/alpha/generate")) return sse([textDelta("hi"), finishEvent()])
+            if (url.includes("/v1/generate")) return sse([textDelta("hi"), finishEvent()])
             if (url.includes("/provider/v1/")) {
               return sse([openAIChunk("hi"), openAIFinishChunk()])
             }
@@ -1876,7 +1876,7 @@ run([
           await collect(model, [{ role: "user", content: "hi" }])
           const inference = seen.filter((s) => s.url.includes("/provider/v1/chat/completions"))
           assertEqual(inference.length, 2, "provider transport chosen via spy")
-          assert(!seen.some((s) => s.url.includes("/alpha/generate")), "no legacy traffic")
+          assert(!seen.some((s) => s.url.includes("/v1/generate")), "no legacy traffic")
           assert(
             !seen.some((s) => s.url.includes("/alpha/whoami") || s.url.includes("/alpha/billing/")),
             "no plan lookup on the inference path",
@@ -1893,7 +1893,7 @@ run([
           })
           const after = seen.slice(before)
           assertEqual(after.length, 1, "the pinned turn makes exactly one request")
-          assert(after[0]!.url.includes("/alpha/generate"), "pinned go → legacy /alpha/generate")
+          assert(after[0]!.url.includes("/v1/generate"), "pinned go → legacy /v1/generate")
           assertEqual(after[0]!.headers["authorization"], "Bearer spy_key")
         },
       )
@@ -2321,7 +2321,7 @@ run([
           assertEqual(truncation.name, "TruncatedStreamError")
           assertEqual(truncation.status, 502)
 
-          // The legacy /alpha/generate transport truncates identically: its
+          // The legacy /v1/generate transport truncates identically: its
           // codec emits no text-start, and it has no open parts to close.
           const legacyParts = await collect(
             provider.languageModel("gpt-5.6-terra"),

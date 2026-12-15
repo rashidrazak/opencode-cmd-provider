@@ -741,7 +741,7 @@ run([
       assertEqual(provider?.name, PROVIDER_NAME)
       // The catalog's `api` is the Provider API root; left in place, the
       // transport appends its own path and every request lands on
-      // `/provider/v1/provider/v1/…` or `/provider/v1/alpha/generate`.
+      // `/provider/v1/provider/v1/…` or `/provider/v1/v1/generate`.
       assertEqual(provider?.settings?.["baseURL"], "https://api.commandcode.ai")
     },
   ],

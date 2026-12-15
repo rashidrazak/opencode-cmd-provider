@@ -362,7 +362,7 @@ export function ccEventToStreamPart(event: unknown): LanguageModelV3StreamPart[]
 }
 
 /**
- * The legacy `/alpha/generate` event types that end a stream *without* a finish
+ * The legacy `/v1/generate` event types that end a stream *without* a finish
  * part — `{"type":"abort"}`, the server's "generation aborted" terminal. The
  * single authority for that vocabulary: `ccEventIsTerminal` reads it, and
  * `ccEventToStreamPart` leaves them to the `default` branch.

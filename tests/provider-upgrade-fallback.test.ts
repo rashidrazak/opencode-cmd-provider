@@ -1,13 +1,13 @@
 // tests/provider-upgrade-fallback.test.ts — issue #56 safety net:
 // a Provider API plan-gate `403` flips the session to the legacy
-// /alpha/generate transport and retries the same call once there.
+// /v1/generate transport and retries the same call once there.
 //
 // Both endpoint envelopes are covered (issue #175): the documented
 // `error.code: upgrade_required` and the live `/provider/v1/messages` shape
 // (`type: permission_error` with the plan phrasing and no code).
 //
 // Verified at the LanguageModel seam (doStream/doGenerate) with fetch spies:
-//   1. Provider 403 upgrade_required → same call retried via POST /alpha/generate
+//   1. Provider 403 upgrade_required → same call retried via POST /v1/generate
 //      with the legacy CLI wire format, and it succeeds.
 //   2. The flip is sticky: later turns on the same model instance hit only
 //      legacy — no second Provider API call, no second 403.
@@ -23,6 +23,8 @@ import {
   upgradeRequiredBody,
   liveMessagesUpgradeBody,
   liveChatUpgradeBody,
+  goHarnessForbiddenMessagesBody,
+  goHarnessForbiddenChatBody,
   versionGateBody,
   headersToRecord,
 } from "./helpers/mock-cc.js"
@@ -94,7 +96,7 @@ function upgradeSpy(bodies: { chat?: unknown; messages?: unknown } = {}): {
     if (url.includes("/alpha/whoami")) return new Response("not found", { status: 404 })
     if (url.includes("/provider/v1/messages")) return errorResponse(403, messagesBody)
     if (url.includes("/provider/v1/")) return errorResponse(403, chatBody)
-    if (url.includes("/alpha/generate")) return sseResponse(LEGACY_EVENTS)
+    if (url.includes("/v1/generate")) return sseResponse(LEGACY_EVENTS)
     return new Response("not found", { status: 404 })
   }
   return { fetch: fetchImpl, calls }
@@ -134,13 +136,13 @@ async function collect(
 }
 
 const providerCalls = (calls: SpyCall[]) => calls.filter((c) => c.url.includes("/provider/v1/"))
-const legacyCalls = (calls: SpyCall[]) => calls.filter((c) => c.url.includes("/alpha/generate"))
+const legacyCalls = (calls: SpyCall[]) => calls.filter((c) => c.url.includes("/v1/generate"))
 const planLookupCalls = (calls: SpyCall[]) =>
   calls.filter((c) => c.url.includes("/alpha/whoami") || c.url.includes("/alpha/billing/"))
 
 run([
   [
-    "safety net: Provider 403 upgrade_required flips the same doStream call to /alpha/generate (OpenAI route)",
+    "safety net: Provider 403 upgrade_required flips the same doStream call to /v1/generate (OpenAI route)",
     async () => {
       const { fetch, calls } = upgradeSpy()
       const provider = createCommandCode({ apiKey: "k", baseURL: "https://x", fetch, plan: "goat" })
@@ -153,7 +155,7 @@ run([
         "OpenAI-route model hits chat/completions",
       )
       assertEqual(legacyCalls(calls).length, 1, "one legacy retry")
-      assertEqual(legacyCalls(calls)[0].url, "https://x/alpha/generate")
+      assertEqual(legacyCalls(calls)[0].url, "https://x/v1/generate")
       assertEqual(planLookupCalls(calls).length, 0, "an explicit pin makes no plan lookup")
       // The retry uses the legacy CLI wire format.
       const legacyBody = legacyCalls(calls)[0].body as {
@@ -239,6 +241,31 @@ run([
     },
   ],
   [
+    "safety net: the $1 Go harness 403 flips on both Provider API routes and retries on /v1/generate with CLI harness headers (issue #379)",
+    async () => {
+      const { fetch, calls } = upgradeSpy({
+        chat: goHarnessForbiddenChatBody(),
+        messages: goHarnessForbiddenMessagesBody(),
+      })
+      const provider = createCommandCode({ apiKey: "k", baseURL: "https://x", fetch, plan: "goat" })
+      for (const modelId of ["claude-sonnet-5", "gpt-5.6-terra"]) {
+        const parts = await collect(provider.languageModel(modelId))
+        assert(!parts.some((p) => p.type === "error"), `${modelId}: no error part`)
+        const deltas = parts
+          .filter((p) => p.type === "text-delta")
+          .map((p) => (p as { delta: string }).delta)
+        assertEqual(deltas, ["legacy answer"], `${modelId}: legacy answer served`)
+      }
+      assertEqual(legacyCalls(calls).length, 2, "both routes retried once on the CLI transport")
+      for (const call of legacyCalls(calls)) {
+        assertEqual(call.url, "https://x/v1/generate")
+        assertEqual(call.headers["user-agent"], "cli")
+        assertEqual(call.headers["x-cli-environment"], "production")
+        assertEqual(call.headers["x-cli-surface"], "cli")
+      }
+    },
+  ],
+  [
     "safety net: the flip is sticky — second turn on the same instance hits only legacy",
     async () => {
       const { fetch, calls } = upgradeSpy()
@@ -253,8 +280,8 @@ run([
       const order = calls.map((c) => c.url)
       assertEqual(order, [
         "https://x/provider/v1/chat/completions",
-        "https://x/alpha/generate",
-        "https://x/alpha/generate",
+        "https://x/v1/generate",
+        "https://x/v1/generate",
       ])
     },
   ],

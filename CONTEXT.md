@@ -109,10 +109,14 @@ two SKUs: the current `individual-pro-v1` renders as Pro, while the
 grandfathered, pre-reprice `individual-pro` renders as Pro (legacy) with its own
 price, credits and windows (issue #162). The
 vocabulary and alias table live in Core (`src/catalog/plans.ts`); transport
-selection reads only the explicit pin, so a Go account reaches the legacy
-endpoint through the plan-gate `403` fallback — the documented
-`upgrade_required` envelope or the live `/messages` plan phrasing without a
-code — and a stale-client version gate never counts as one (ADR-0011). A plan
+selection reads only the explicit pin, so a Go account reaches the legacy CLI
+transport (`/v1/generate`) through the plan-gate `403` fallback — the
+documented `upgrade_required` envelope or the live `/messages` plan phrasing
+without a code — and a stale-client version gate never counts as one
+(ADR-0011). That transport identifies as the Command Code CLI harness
+(`User-Agent: cli`, `x-cli-environment`, `x-cli-surface`, and the snapshot's
+`x-command-code-version`, at least 1.96.0 for Go) because the `$1 Go` tier is
+restricted to Command Code's own harnesses. A plan
 summary also renders its **provenance**: the account the lookup answered for and
 the credential rung behind it (Host connection, `COMMANDCODE_API_KEY`, legacy
 file, or the pin), so a wrong-account answer is visible (ADR-0017).
