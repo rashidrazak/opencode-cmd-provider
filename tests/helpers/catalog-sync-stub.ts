@@ -59,6 +59,7 @@ export function installCatalogSyncStub(): CatalogSyncStub {
             id: STUB_CATALOG_MODEL_ID,
             name: "Catalog Sync Probe",
             context_length: 128_000,
+            reasoningEfforts: ["off", "low", "high"],
             pricing: { inputCost: 1, outputCost: 2, cacheReadCost: 0.1 },
           },
         ],

@@ -7,6 +7,7 @@ import {
   isReasoningModel,
   mappedReasoningEffort,
   reasoningVariantsForModel,
+  registerCatalogModelEfforts,
   resolveProviderReasoning,
   thinkingMetadataForModel,
 } from "../src/provider/reasoning.js"
@@ -218,6 +219,76 @@ run([
     "reasoningVariantsForModel is empty for non-reasoning models",
     () => {
       assertEqual(reasoningVariantsForModel("brand-new/model"), undefined)
+    },
+  ],
+
+  [
+    "catalog-cache efforts register a newly-added model at runtime (ADR-0024)",
+    () => {
+      // A model that appears only in the runtime Catalog cache has no entry
+      // in the generated tables; the startup hooks feed its cached row here so
+      // registration and the request path see its efforts list.
+      assertEqual(isReasoningModel("vendor/cache-only-model"), false)
+      registerCatalogModelEfforts([
+        { id: "vendor/cache-only-model", efforts: ["low", "high", "max"] },
+      ])
+      try {
+        assertEqual(isReasoningModel("vendor/cache-only-model"), true)
+        assertEqual(thinkingMetadataForModel("vendor/cache-only-model")?.thinking.efforts, [
+          "low",
+          "high",
+          "max",
+        ])
+        assertEqual(reasoningVariantsForModel("vendor/cache-only-model"), {
+          low: { reasoningEffort: "low" },
+          high: { reasoningEffort: "high" },
+          max: { reasoningEffort: "max" },
+        })
+        // The request path resolves a selected effort through the same tables.
+        const metadata = thinkingMetadataForModel("vendor/cache-only-model")
+        assertEqual(
+          mappedReasoningEffort(
+            {
+              reasoning: isReasoningModel("vendor/cache-only-model"),
+              thinkingLevelMap: metadata?.thinkingLevelMap,
+            },
+            { reasoning: "high" },
+          ),
+          "high",
+        )
+      } finally {
+        registerCatalogModelEfforts([{ id: "vendor/cache-only-model", efforts: null }])
+      }
+      assertEqual(isReasoningModel("vendor/cache-only-model"), false)
+      assertEqual(reasoningVariantsForModel("vendor/cache-only-model"), undefined)
+    },
+  ],
+
+  [
+    "catalog registration replaces stale rows and normalizes off consistently",
+    () => {
+      try {
+        registerCatalogModelEfforts([{ id: "vendor/stale-model", efforts: ["high"] }])
+        assertEqual(isReasoningModel("vendor/stale-model"), true)
+
+        // A later registration is the complete startup view: rows absent from
+        // it must not linger from the previous registration.
+        registerCatalogModelEfforts([
+          { id: "vendor/off-and-low", efforts: ["off", "low"] },
+          { id: "vendor/off-only", efforts: ["off"] },
+          { id: "vendor/null-efforts", efforts: null },
+        ])
+        assertEqual(isReasoningModel("vendor/stale-model"), false)
+        assertEqual(reasoningVariantsForModel("vendor/stale-model"), undefined)
+        assertEqual(reasoningVariantsForModel("vendor/off-and-low"), {
+          low: { reasoningEffort: "low" },
+        })
+        assertEqual(reasoningVariantsForModel("vendor/off-only"), undefined)
+        assertEqual(isReasoningModel("vendor/off-only"), false)
+        assertEqual(isReasoningModel("vendor/null-efforts"), false)
+      } finally {
+        registerCatalogModelEfforts([])
+      }
     },
   ],
 ])

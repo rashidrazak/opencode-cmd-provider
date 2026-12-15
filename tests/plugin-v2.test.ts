@@ -31,6 +31,11 @@ import {
   setupCommandCode,
 } from "../src/plugin/v2.js"
 import { catalogModelForV2, DEFAULT_DISPLAY_PREFIX } from "../src/plugin/models.js"
+import {
+  isReasoningModel,
+  registerCatalogModelEfforts,
+  thinkingMetadataForModel,
+} from "../src/provider/reasoning.js"
 import { resolveProviderNpm } from "../src/plugin/version.js"
 import { MODEL_DEALS } from "../src/rates-usage/catalog.js"
 import { enrichCommandCodeModelsV2 } from "../src/rates-usage/enrichment.js"
@@ -897,12 +902,32 @@ run([
     async () => {
       catalogSync.reset()
       catalogSync.serving = true
-      await installedFromEntrypoint()
-      assert(await catalogSync.settled(), "the first start must prime the cache")
-      const models = (await installedFromEntrypoint()).replay().get(PROVIDER_ID)?.models
-      assert(models?.has(STUB_CATALOG_MODEL_ID), "the cached row must reach the v2 picker")
-      assertEqual(models?.size, MODEL_SNAPSHOT.length + 1, "the cache adds; it never removes")
-      catalogSync.reset()
+      try {
+        await installedFromEntrypoint()
+        assert(await catalogSync.settled(), "the first start must prime the cache")
+        const models = (await installedFromEntrypoint()).replay().get(PROVIDER_ID)?.models
+        assert(models?.has(STUB_CATALOG_MODEL_ID), "the cached row must reach the v2 picker")
+        assertEqual(models?.size, MODEL_SNAPSHOT.length + 1, "the cache adds; it never removes")
+        const cachedModel = models?.get(STUB_CATALOG_MODEL_ID)
+        assertEqual(
+          cachedModel?.variants.map((variant) => ({
+            id: variant.id,
+            settings: variant.settings,
+          })),
+          [
+            { id: "low", settings: { reasoningEffort: "low" } },
+            { id: "high", settings: { reasoningEffort: "high" } },
+          ],
+        )
+        assertEqual(isReasoningModel(STUB_CATALOG_MODEL_ID), true)
+        assertEqual(thinkingMetadataForModel(STUB_CATALOG_MODEL_ID)?.thinking.efforts, [
+          "low",
+          "high",
+        ])
+      } finally {
+        catalogSync.reset()
+        registerCatalogModelEfforts([])
+      }
     },
   ],
   [

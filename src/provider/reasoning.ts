@@ -25,8 +25,59 @@ import { MODEL_REASONING_CAPABILITY } from "../catalog/classification.js"
 export const MODEL_EFFORTS: Readonly<Record<string, readonly CommandCodeReasoningEffort[]>> =
   GENERATED_MODEL_EFFORTS as Readonly<Record<string, readonly CommandCodeReasoningEffort[]>>
 
+/**
+ * Runtime additions to the bundled efforts table — rows a live Catalog cache
+ * added or refreshed (ADR-0024). A model launched between package releases has
+ * no entry in the generated `MODEL_EFFORTS`, so without this its efforts list
+ * (which the cached row carries as a ship-bar field) would be ignored by model
+ * registration and the request path: the model would advertise no reasoning or
+ * variants and an explicit `reasoning_effort` would be dropped. The bundled
+ * table remains the floor; a cached non-empty list wins for its id.
+ */
+const RUNTIME_MODEL_EFFORTS = new Map<string, readonly CommandCodeReasoningEffort[]>()
+
+export interface CatalogEffortsRow {
+  id: string
+  efforts: readonly string[] | null
+}
+
 export type PiThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max"
 type CommandCodeReasoningEffort = Exclude<PiThinkingLevel, "off">
+
+/**
+ * The advertised effort levels of one catalog row: `off` is a thinking-ladder
+ * rung, never an advertised variant (ADR-0019); an empty list means the model
+ * exposes no explicit efforts. Shared by startup registration and model
+ * registration so both halves filter the row's list identically.
+ */
+export function normalizeCatalogEfforts(
+  efforts: readonly string[] | null | undefined,
+): readonly CommandCodeReasoningEffort[] | undefined {
+  if (!efforts) return undefined
+  const normalized = efforts.filter((level) => level !== "off")
+  return normalized.length > 0 ? (normalized as readonly CommandCodeReasoningEffort[]) : undefined
+}
+
+/**
+ * Registers the complete set of catalog rows a session sees. Each call
+ * replaces the previous registration (both startup hooks pass the merged
+ * Snapshot + Catalog cache rows), so a cached-only model that disappears on a
+ * later reload cannot leave a stale override behind. A row with a non-empty
+ * `efforts` list overrides the bundled table for its id; a row without one
+ * leaves the bundled table as the floor.
+ */
+export function registerCatalogModelEfforts(rows: readonly CatalogEffortsRow[]): void {
+  RUNTIME_MODEL_EFFORTS.clear()
+  for (const row of rows) {
+    const efforts = normalizeCatalogEfforts(row.efforts)
+    if (efforts) RUNTIME_MODEL_EFFORTS.set(row.id, efforts)
+  }
+}
+
+/** One model's effective efforts: the runtime catalog row first, then the bundle. */
+function effortsForModel(modelId: string): readonly CommandCodeReasoningEffort[] | undefined {
+  return RUNTIME_MODEL_EFFORTS.get(modelId) ?? MODEL_EFFORTS[modelId]
+}
 
 /**
  * Derives the reasoning-without-efforts set from a capability map and an
@@ -83,7 +134,7 @@ export interface ThinkingMetadata {
 }
 
 export function thinkingMetadataForModel(modelId: string): ThinkingMetadata | undefined {
-  const efforts = MODEL_EFFORTS[modelId]
+  const efforts = effortsForModel(modelId)
   if (!efforts) return undefined
   const thinkingLevelMap: Partial<Record<PiThinkingLevel, string | null>> = {}
   for (const level of PI_THINKING_LEVELS) {
@@ -106,7 +157,7 @@ export function thinkingMetadataForModel(modelId: string): ThinkingMetadata | un
  * catalogs — no hand-maintained set remains.
  */
 export function isReasoningModel(modelId: string): boolean {
-  return MODEL_EFFORTS[modelId] !== undefined || REASONING_MODELS.has(modelId)
+  return effortsForModel(modelId) !== undefined || REASONING_MODELS.has(modelId)
 }
 
 /**
@@ -120,7 +171,7 @@ export function isReasoningModel(modelId: string): boolean {
 export function reasoningVariantsForModel(
   modelId: string,
 ): Record<string, { reasoningEffort: string }> | undefined {
-  const efforts = MODEL_EFFORTS[modelId]
+  const efforts = effortsForModel(modelId)
   if (!efforts) return undefined
   return Object.fromEntries(efforts.map((effort) => [effort, { reasoningEffort: effort }]))
 }

@@ -10,6 +10,7 @@
 import { MODEL_SNAPSHOT } from "../catalog/snapshot.js"
 import { getApiBase } from "../env.js"
 import { augmentConfigCommandCodeModels, autoRegister } from "./models.js"
+import { registerCatalogModelEfforts } from "../provider/reasoning.js"
 import { resolveProviderNpm } from "./version.js"
 import {
   mergeCachedCatalog,
@@ -35,7 +36,12 @@ import type { V2SetupContext } from "./v2-types.js"
 const server: Plugin = async (input) => {
   return {
     config: async (config) => {
-      autoRegister(config as Config, runtimeSnapshot(), {
+      const snapshot = runtimeSnapshot()
+      // Cached-only rows carry their ship-bar efforts list; feed it to the
+      // request-path reasoning tables before registration and before any
+      // provider call, so a live-added model keeps its reasoning metadata.
+      registerCatalogModelEfforts(snapshot)
+      autoRegister(config as Config, snapshot, {
         // Version-pinned on purpose (issue #152): opencode's package cache is
         // keyed by the exact specifier and never refreshed, so a bare name would
         // let the runtime provider drift away from the plugin that registered it.
@@ -155,8 +161,10 @@ const setup = async (ctx: V2SetupContext): Promise<void> => {
   // permanently empty on every v2 install (found by testing this against
   // opencode 2.1.4).
   void startCatalogSync()
+  const snapshot = runtimeSnapshot()
+  registerCatalogModelEfforts(snapshot)
   await setupCommandCode(ctx, {
-    snapshot: runtimeSnapshot(),
+    snapshot,
     enrichProvider: enrichCommandCodeModelsV2,
     tools: [planSummaryV2Tool({ hostCredential: hostCredentialFromV2(ctx) })],
     rpc: (rpcCtx) => registerUsageRpc(rpcCtx, hostCredentialFromV2(rpcCtx)),

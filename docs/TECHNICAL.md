@@ -122,7 +122,12 @@ The cache is merged as a **union**: it may add a model the bundle lacks and may
 refresh a row's fields, but it can never remove a bundled model — so a cache
 written by an older package cannot hide a model this build ships. Set
 `COMMANDCODE_DISABLE_CATALOG_SYNC=1` to skip the background fetch entirely
-(mirrors the CLI's `CMD_DISABLE_REMOTE_MODEL_CATALOG`).
+(mirrors the CLI's `CMD_DISABLE_REMOTE_MODEL_CATALOG`). Cached rows also carry
+their `efforts`, so a model added between releases registers its reasoning
+variants and keeps request-path reasoning metadata without waiting for a
+package refresh; the non-advertised `off` rung is filtered from both the
+runtime table and registration, and each startup rebuilds the runtime view
+from the complete merged row set.
 
 On OpenCode v2 the plugin is loaded by the background service, not the TUI.
 Restarting the TUI does not reload it, so a cache written by the background

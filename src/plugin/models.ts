@@ -12,7 +12,11 @@ import type { ProviderConfig as V1ProviderConfig } from "@opencode-ai/sdk"
 import type { CatalogModel } from "../catalog/snapshot.js"
 import type { V2ModelInfo } from "./v2-types.js"
 import { isFreeModelCost } from "../provider/pricing.js"
-import { reasoningVariantsForModel, isReasoningModel } from "../provider/reasoning.js"
+import {
+  normalizeCatalogEfforts,
+  reasoningVariantsForModel,
+  isReasoningModel,
+} from "../provider/reasoning.js"
 import { inputModalitiesForModel } from "../provider/modalities.js"
 
 const DEFAULT_MAX_OUTPUT_TOKENS = 65_536
@@ -27,6 +31,17 @@ const PENDING_CONTEXT_LENGTH = 128_000
 
 type ConfigModel = NonNullable<NonNullable<ProviderConfig["models"]>[string]>
 type ConfigVariants = NonNullable<ConfigModel["variants"]>
+
+function variantsFromEfforts(
+  efforts: readonly string[],
+): Record<string, { reasoningEffort: string }> {
+  return Object.fromEntries(efforts.map((effort) => [effort, { reasoningEffort: effort }]))
+}
+
+/** A row's own advertised efforts, normalized exactly like the runtime table. */
+function rowEffortsOf(model: CatalogModel): readonly string[] | undefined {
+  return normalizeCatalogEfforts(model.efforts)
+}
 
 // The v1 `config` hook's entry is typed against the v2 SDK (for `variants`,
 // which the v1 generated types lack), but the v1 host *decodes* the config
@@ -150,12 +165,15 @@ export function augmentConfigCommandCodeModels(config: Config): void {
  *    explicit all-zero record means free).
  */
 function configModelFor(model: CatalogModel, prefix = DEFAULT_DISPLAY_PREFIX): ConfigModel {
-  const variants = reasoningVariantsForModel(model.id)
+  const rowEfforts = rowEffortsOf(model)
+  const variants = rowEfforts
+    ? variantsFromEfforts(rowEfforts)
+    : reasoningVariantsForModel(model.id)
   const rowCost = model.cost
   return {
     name: displayNameFor(model, prefix),
     limit: limitsFor(model),
-    reasoning: isReasoningModel(model.id) ? true : undefined,
+    reasoning: rowEfforts !== undefined || isReasoningModel(model.id) ? true : undefined,
     variants: variants as ConfigVariants | undefined,
     // `tool_call: true` advertises tool use (the runtime already sends tools).
     // `attachment` is deliberately unset: Command Code's published catalog
@@ -234,6 +252,7 @@ export function catalogModelForV2(
   model: CatalogModel,
   prefix = DEFAULT_DISPLAY_PREFIX,
 ): V2CatalogModelFields {
+  const rowEfforts = rowEffortsOf(model)
   const rowCost = model.cost
   return {
     name: displayNameFor(model, prefix),
@@ -253,7 +272,12 @@ export function catalogModelForV2(
               cache: { read: rowCost.cacheRead, write: rowCost.cacheWrite },
             },
           ],
-    variants: catalogVariantsForV2(model.id),
+    variants: rowEfforts
+      ? Object.entries(variantsFromEfforts(rowEfforts)).map(([id, settings]) => ({
+          id,
+          settings: { ...settings },
+        }))
+      : catalogVariantsForV2(model.id),
     status: "active",
   }
 }

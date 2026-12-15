@@ -17,7 +17,7 @@ A copy of the Model catalog bundled inside the plugin package, each row carrying
 _Avoid_: embedded catalog, static catalog, shipped list
 
 **Catalog cache**:
-The last Model catalog the plugin's background fetch accepted, on disk (`$XDG_CACHE_HOME/opencode-cmd-provider/models.json`). Read at startup (~1 ms) so the network is never on the startup path; the fetch that refreshes it runs behind registration for the next start. Merged as a **union** with the Snapshot — it may add or refresh rows, never remove one — and any defect degrades silently to the Snapshot (ADR-0024).
+The last Model catalog the plugin's background fetch accepted, on disk (`$XDG_CACHE_HOME/opencode-cmd-provider/models.json`). Read at startup (~1 ms) so the network is never on the startup path; the fetch that refreshes it runs behind registration for the next start. Merged as a **union** with the Snapshot — it may add or refresh rows, never remove one — and any defect degrades silently to the Snapshot (ADR-0024). Cached rows' `efforts` also feed runtime reasoning registration and request-path metadata on both Hosts.
 _Avoid_: membership cache, model cache, catalog file, disk snapshot
 
 **Auto-registration**:
