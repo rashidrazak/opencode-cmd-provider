@@ -1,3 +1,45 @@
+## 2.5.0 - 2026-12-16
+
+Restores `$1 Go` plan access on OpenCode and refreshes the bundled catalogs to
+`command-code@1.96.2`.
+
+### Fixes
+
+- **`$1 Go` plan access restored**
+  ([#380](https://github.com/rashidrazak/opencode-cmd-provider/pull/380),
+  issue [#379](https://github.com/rashidrazak/opencode-cmd-provider/issues/379)):
+  the CLI-wire generate transport now posts to `/v1/generate` and identifies as
+  the Command Code CLI harness (`User-Agent: cli`, `x-cli-environment:
+production`, `x-cli-surface: cli`) with the snapshot's
+  `x-command-code-version` (`1.96.2`). Command Code's Go-plan gate requires
+  `1.96.0` or later, so the refreshed snapshot clears the version floor;
+  `/provider/v1/*` remains unavailable for Go accounts.
+- **Cached-model reasoning metadata preserved**
+  ([#381](https://github.com/rashidrazak/opencode-cmd-provider/pull/381)): a
+  model added or refreshed by the Catalog cache between releases keeps its
+  reasoning variants and request-path metadata on both OpenCode hosts. The
+  runtime efforts view is rebuilt from the merged Snapshot + cache rows on every
+  startup, and the non-advertised `off` rung is filtered consistently.
+- **Models-page parser accepts the restored Intelligence column**
+  ([#380](https://github.com/rashidrazak/opencode-cmd-provider/pull/380)):
+  active rows are 8 cells again; the 7-cell layout remains supported, and the
+  new model slugs are pinned for page evidence.
+
+### Model catalog
+
+- Catalog version `8627de6…` (`command-code@1.96.2`); 115 models ship, up from 111.
+- **Added:** GPT-6.3 Astra, Muse Ember 1.1, Crux Alpha (free), and SubQ Savant
+  1.4 (free, 4M context).
+- **Renamed:** Flint (`recursive/flint-v1.0:free`) is now Flint 1.1
+  (`recursive/flint-v1.1:free`). Sessions or configs pinned to the old id need
+  to select Flint 1.1.
+- **Reasoning efforts:** MiMo V2.6 Pro, Pro UltraSpeed, and Flash now advertise
+  `high` effort.
+- **Pricing:** DeepSeek V4.1 Flash Ultrafast rates are reduced to $1.20/M input
+  / $4.80/M output, and Ergo 1.0's cache-write rate is now $0. Reasoning
+  classification and the Deals catalog were refreshed alongside (tiers,
+  benchmarks, allowances, and discount data).
+
 ## 2.4.3 - 2026-12-04
 
 Two catalog refreshes
