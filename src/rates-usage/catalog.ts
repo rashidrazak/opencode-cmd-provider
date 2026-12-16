@@ -67,7 +67,7 @@ export const MODEL_DEALS: Readonly<Record<string, ModelDeals>> = {
   "deepseek/deepseek-v4-flash-fast": { tier: "opensource", free: false, allowance: {"goat":20,"pro":30} },
   "deepseek/deepseek-v4-flash-vision-exp": { tier: "opensource", peakOffPeak: {"peak":{"input":0.3,"output":1.2,"cacheRead":0.006,"cacheWrite":0},"offPeak":{"input":0.15,"output":0.6,"cacheRead":0.003,"cacheWrite":0},"windows":"01–04 & 06–10 UTC, Mon–Fri"}, free: false, allowance: {"goat":20,"pro":30} },
   "deepseek/deepseek-v4-pro": { tier: "opensource", benchmark: {"intelligence":23.1}, peakOffPeak: {"peak":{"input":1.32,"output":3.96,"cacheRead":0.044,"cacheWrite":0},"offPeak":{"input":0.66,"output":1.98,"cacheRead":0.022,"cacheWrite":0},"windows":"01–04 & 06–10 UTC, Mon–Fri"}, free: false, allowance: {"goat":20,"pro":30} },
-  "deepseek/deepseek-v4.1-flash": { tier: "opensource", benchmark: {"intelligence":32.4}, peakOffPeak: {"peak":{"input":0.3,"output":1.2,"cacheRead":0.006,"cacheWrite":0},"offPeak":{"input":0.15,"output":0.6,"cacheRead":0.003,"cacheWrite":0},"windows":"01–04 & 06–10 UTC, Mon–Fri"}, free: false, allowance: {"goat":100,"pro":110} },
+  "deepseek/deepseek-v4.1-flash": { tier: "opensource", benchmark: {"intelligence":40.6}, peakOffPeak: {"peak":{"input":0.3,"output":1.2,"cacheRead":0.006,"cacheWrite":0},"offPeak":{"input":0.15,"output":0.6,"cacheRead":0.003,"cacheWrite":0},"windows":"01–04 & 06–10 UTC, Mon–Fri"}, free: false, allowance: {"goat":100,"pro":110} },
   "deepseek/deepseek-v4.1-flash-fast": { tier: "opensource", peakOffPeak: {"peak":{"input":0.32,"output":1.16,"cacheRead":0.032,"cacheWrite":0},"offPeak":{"input":0.16,"output":0.58,"cacheRead":0.016,"cacheWrite":0},"windows":"01–04 & 06–10 UTC, Mon–Fri"}, free: false, allowance: {"goat":45,"pro":55} },
   "deepseek/deepseek-v4.1-flash-ultrafast": { tier: "opensource", free: false, allowance: {"goat":10,"pro":20} },
   "google/gemini-3.1-flash-lite": { tier: "premium", benchmark: {"intelligence":6.2}, free: false, allowance: {"goat":20,"pro":20} },
@@ -188,5 +188,5 @@ export const PLAN_CATALOG: Readonly<Record<PlanId, PlanInfo>> = {
 }
 
 export const DEAL_SOURCE_URL = "https://commandcode.ai/docs/resources/pricing-limits"
-export const DEAL_LAST_REFRESHED = "2026-12-15"
+export const DEAL_LAST_REFRESHED = "2026-12-16"
 export const DEAL_PACKAGE_VERSION = "docs"

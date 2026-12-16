@@ -9,8 +9,8 @@
 
 export const FACTS_SOURCE_URL = "https://api.commandcode.ai/provider/v1/models?view=client"
 export const FACTS_CATALOG_VERSION = "8627de616f75dd197bf4d899c2a5187a13df2a686f18fd61fe6219d283465119"
-export const FACTS_PACKAGE_VERSION = "1.96.2"
-export const FACTS_LAST_REFRESHED = "2026-12-15"
+export const FACTS_PACKAGE_VERSION = "1.97.0"
+export const FACTS_LAST_REFRESHED = "2026-12-16"
 
 export const MODEL_EFFORTS: Readonly<Record<string, readonly string[]>> = {
   "claude-sonnet-5-5": ["low","medium","high","xhigh","max"],
