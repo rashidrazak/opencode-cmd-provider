@@ -8,9 +8,9 @@
 // `npm run refresh:snapshot`.
 
 export const FACTS_SOURCE_URL = "https://api.commandcode.ai/provider/v1/models?view=client"
-export const FACTS_CATALOG_VERSION = "8627de616f75dd197bf4d899c2a5187a13df2a686f18fd61fe6219d283465119"
-export const FACTS_PACKAGE_VERSION = "1.96.2"
-export const FACTS_LAST_REFRESHED = "2026-12-15"
+export const FACTS_CATALOG_VERSION = "96ad9efbaa085f9589337371cae5a8896413f7ac6643ea453e61a42e3ad4fa38"
+export const FACTS_PACKAGE_VERSION = "1.100.1"
+export const FACTS_LAST_REFRESHED = "2026-12-19"
 
 export const MODEL_EFFORTS: Readonly<Record<string, readonly string[]>> = {
   "claude-sonnet-5-5": ["low","medium","high","xhigh","max"],
@@ -70,6 +70,7 @@ export const MODEL_EFFORTS: Readonly<Record<string, readonly string[]>> = {
   "tencent/hy4": ["low","medium","high"],
   "tencent/hy4-flash": ["high"],
   "tencent/hy4-preview": ["low","medium","high"],
+  "google/gemini-helium": ["low","medium","high","xhigh"],
   "google/gemini-4-carbon": ["low","medium","high"],
   "google/gemini-4-neon": ["low","medium","high","xhigh"],
   "google/gemini-4-argon": ["low","medium","high"],
@@ -90,9 +91,7 @@ export const MODEL_EFFORTS: Readonly<Record<string, readonly string[]>> = {
   "inclusionai/ling-3.1-flash-1019": ["low","medium","high"],
   "meta/muse-spark-1.1": ["low","medium","high","xhigh"],
   "meta/muse-spark-1.2": ["low","medium","high","xhigh"],
-  "meta/muse-spark-1.2-contributor": ["low","medium","high","xhigh"],
   "meta/muse-spark-1.3": ["low","medium","high","xhigh","max"],
-  "meta/muse-spark-1.3-contributor": ["low","medium","high","xhigh"],
   "meta/muse-spark-open": ["low","medium","high"],
   "meta/muse-wonder-1.0": ["low","medium","high","xhigh"],
   "meta/muse-ember": ["low","medium","high","xhigh","max"],
@@ -101,9 +100,10 @@ export const MODEL_EFFORTS: Readonly<Record<string, readonly string[]>> = {
   "xai/grok-4.6": ["low","medium","high","xhigh"],
   "xai/grok-4.7": ["low","medium","high","xhigh"],
   "mistral/mistral-large-4": ["low","medium","high"],
+  "mistral/mistral-5-flash": ["low","high","max"],
+  "mistral/mistral-5-nano": ["low","high","max"],
   "amazon/ergo-1.0": ["low","medium","high","xhigh","max"],
   "subquadratic/subq-savant-1.4": ["low","high","max"],
-  "subquadratic/subq-savant-1.4:free": ["low","high","max"],
 }
 
 export const MODEL_COSTS: Readonly<
@@ -186,6 +186,7 @@ export const MODEL_COSTS: Readonly<
   "tencent/hy4": { input: 0.834, output: 2.501, cacheRead: 0.042, cacheWrite: 0 },
   "tencent/hy4-flash": { input: 0.07, output: 0.281, cacheRead: 0.003, cacheWrite: 0 },
   "tencent/hy4-preview": { input: 0.834, output: 2.501, cacheRead: 0.042, cacheWrite: 0 },
+  "google/gemini-helium": { input: 1.5, output: 7.5, cacheRead: 0.075, cacheWrite: 0 },
   "google/gemini-4-carbon": { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 0 },
   "google/gemini-4-neon": { input: 3, output: 15, cacheRead: 0.15, cacheWrite: 0 },
   "google/gemini-4-argon": { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 0 },
@@ -210,9 +211,7 @@ export const MODEL_COSTS: Readonly<
   "inclusionai/ling-3.1-flash-1019": { input: 0.3, output: 0.9, cacheRead: 0.06, cacheWrite: 0 },
   "meta/muse-spark-1.1": { input: 1.25, output: 4.25, cacheRead: 0.15, cacheWrite: 0 },
   "meta/muse-spark-1.2": { input: 1.25, output: 4.25, cacheRead: 0.15, cacheWrite: 0 },
-  "meta/muse-spark-1.2-contributor": { input: 0.1, output: 0.2, cacheRead: 0.002, cacheWrite: 0 },
   "meta/muse-spark-1.3": { input: 1.25, output: 4.25, cacheRead: 0.15, cacheWrite: 0 },
-  "meta/muse-spark-1.3-contributor": { input: 0.1, output: 0.2, cacheRead: 0.002, cacheWrite: 0 },
   "meta/muse-spark-open": { input: 1.25, output: 4.25, cacheRead: 0.15, cacheWrite: 0 },
   "meta/muse-wonder-1.0": { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 0 },
   "meta/muse-ember": { input: 0.1, output: 0.5, cacheRead: 0.004, cacheWrite: 0 },
@@ -221,9 +220,10 @@ export const MODEL_COSTS: Readonly<
   "xai/grok-4.6": { input: 2, output: 6, cacheRead: 0.5, cacheWrite: 0 },
   "xai/grok-4.7": { input: 2, output: 6, cacheRead: 0.5, cacheWrite: 0 },
   "mistral/mistral-large-4": { input: 1.36, output: 4.18, cacheRead: 0.14, cacheWrite: 0 },
+  "mistral/mistral-5-flash": { input: 0.21, output: 0.6, cacheRead: 0.025, cacheWrite: 0 },
+  "mistral/mistral-5-nano": { input: 0.105, output: 0.3, cacheRead: 0.0125, cacheWrite: 0 },
   "amazon/ergo-1.0": { input: 1, output: 3, cacheRead: 0.03, cacheWrite: 0 },
   "subquadratic/subq-savant-1.4": { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0 },
-  "subquadratic/subq-savant-1.4:free": { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 }
 
 export const MODEL_INPUT_MODALITIES: Readonly<
@@ -290,6 +290,7 @@ export const MODEL_INPUT_MODALITIES: Readonly<
   "stepfun/Step-3.7-Flash": ["text","image"],
   "tencent/hy4": ["text","image"],
   "tencent/hy4-flash": ["text","image"],
+  "google/gemini-helium": ["text","image"],
   "google/gemini-4-carbon": ["text","image"],
   "google/gemini-4-neon": ["text","image"],
   "google/gemini-4-argon": ["text","image"],
@@ -308,9 +309,7 @@ export const MODEL_INPUT_MODALITIES: Readonly<
   "stealth/crux-alpha:free": ["text","image"],
   "meta/muse-spark-1.1": ["text","image"],
   "meta/muse-spark-1.2": ["text","image"],
-  "meta/muse-spark-1.2-contributor": ["text","image"],
   "meta/muse-spark-1.3": ["text","image"],
-  "meta/muse-spark-1.3-contributor": ["text","image"],
   "meta/muse-spark-open": ["text","image"],
   "meta/muse-wonder-1.0": ["text","image"],
   "meta/muse-ember": ["text","image"],
@@ -319,6 +318,7 @@ export const MODEL_INPUT_MODALITIES: Readonly<
   "xai/grok-4.6": ["text","image"],
   "xai/grok-4.7": ["text","image"],
   "mistral/mistral-large-4": ["text","image"],
+  "mistral/mistral-5-flash": ["text","image"],
+  "mistral/mistral-5-nano": ["text","image"],
   "subquadratic/subq-savant-1.4": ["text","image"],
-  "subquadratic/subq-savant-1.4:free": ["text","image"],
 }
