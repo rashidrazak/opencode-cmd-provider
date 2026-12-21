@@ -28,9 +28,10 @@ updates:
     ignore:
       - dependency-name: "zod"
       # `solid-js` 2.x is blocked upstream: `@opentui/solid` (0.9.10 through
-      # 0.9.13) still peers on `^1.9.12` and pins `babel-preset-solid@1.9.16`,
-      # and the desktop host shares its single solid-js runtime (ADR-0025).
-      # Ignore the major until both move; minor/patch updates still ride the
+      # 0.9.13) still peers on `^1.9.12` and pins `babel-preset-solid@1.9.16`.
+      # (The desktop host moved to Psychoscript in 2.6 and no longer shares a
+      # solid-js runtime — ADR-0026 — so `@opentui/solid` is the remaining pin.)
+      # Ignore the major until it moves; minor/patch updates still ride the
       # group. Revisit with issue #366.
       - dependency-name: "solid-js"
         update-types:

@@ -113,8 +113,12 @@ run([
       assert(out.includes("dist/tui.js"), "npm pack must include dist/tui.js")
       assert(out.includes("dist/index.js"), "npm pack must include dist/index.js")
       assert(
-        out.includes("dist/gui-experimental.cjs"),
-        "npm pack must include dist/gui-experimental.cjs",
+        out.includes("dist/gui/plugin.toml"),
+        "npm pack must include the GUI plugin manifest dist/gui/plugin.toml",
+      )
+      assert(
+        out.includes("dist/gui/init.js"),
+        "npm pack must include the GUI bundle dist/gui/init.js",
       )
     },
   ],

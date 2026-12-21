@@ -13,12 +13,12 @@ config keys, and generated catalogs.
 
 One package serves both OpenCode lines; four host processes load it.
 
-| Host               | Configured in                                   | Default export                                           | Registrations                                                                                                                |
-| ------------------ | ----------------------------------------------- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| OpenCode v1 server | `opencode.json` → `plugin`                      | `dist/index.js` → `{ id, server }`                       | `config` hook (auto-registration + Rates & usage enrichment), `auth` (OAuth browser flow + API-key method), `tool` map       |
-| OpenCode v2 server | `opencode.json` → `plugins`                     | `dist/index.js` → `{ id, setup }`                        | `ctx.provider.transform` + `ctx.model.transform`, `ctx.integration.transform`, `ctx.tool.transform`, `ctx.aisdk.hook("sdk")` |
-| TUI (both lines)   | v1: `tui.json`; v2: the package's `./tui` entry | `dist/tui.js` → `{ id, tui, setup }`                     | v1: `api.slots.register` on `sidebar_content`; v2: `ctx.ui.slot({ append: "sidebar.content" })`                              |
-| Desktop (v2 app)   | the package's `./gui-experimental` entry        | `dist/gui-experimental.cjs` → `Plugin.define({ setup })` | window `setup`: `Panel` (side tab), `Command`, `MenuItem`, `Style` — see ADR-0025                                            |
+| Host               | Configured in                                   | Default export                                      | Registrations                                                                                                                |
+| ------------------ | ----------------------------------------------- | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| OpenCode v1 server | `opencode.json` → `plugin`                      | `dist/index.js` → `{ id, server }`                  | `config` hook (auto-registration + Rates & usage enrichment), `auth` (OAuth browser flow + API-key method), `tool` map       |
+| OpenCode v2 server | `opencode.json` → `plugins`                     | `dist/index.js` → `{ id, setup }`                   | `ctx.provider.transform` + `ctx.model.transform`, `ctx.integration.transform`, `ctx.tool.transform`, `ctx.aisdk.hook("sdk")` |
+| TUI (both lines)   | v1: `tui.json`; v2: the package's `./tui` entry | `dist/tui.js` → `{ id, tui, setup }`                | v1: `api.slots.register` on `sidebar_content`; v2: `ctx.ui.slot({ append: "sidebar.content" })`                              |
+| Desktop (2.6+ app) | the package's `./gui-experimental` entry        | `dist/gui/plugin.toml` → `init.js` (`defineWindow`) | window `setup`: `AddPanel` (side tab + launcher), `AddCommand`; capability `server-rpc` — see ADR-0026                       |
 
 - The v1 and v2 halves are **independent implementations** of the same
   capabilities — v2 does not translate v1 hooks. The v2 host context is mirrored
@@ -29,33 +29,36 @@ One package serves both OpenCode lines; four host processes load it.
 - Both TUI hosts rewrite the bundle's `@opentui/*` and `solid-js` imports to
   their own module instances, which is why `dist/tui.js` is built as a single
   file with those specifiers external.
-- The Desktop host (`./gui-experimental`, ADR-0025) evaluates the bundle in
-  every app window with a `require` that serves only the modules the app
-  shares (`@opencode/plugin/gui`, `effect`, `@opencode/client`, the
-  `solid-js` family). `dist/gui-experimental.cjs` is therefore one prebuilt
-  CommonJS file that keeps exactly those specifiers as requires and inlines
-  everything else; the GUI SDK types are mirrored in
-  `src/plugin/v2-gui-module.d.ts` and the program type-checks separately
-  (`tsconfig.gui.json`, `tsc -p tsconfig.gui.json` inside
-  `npm run typecheck`). `tests/gui-panel.test.ts` evaluates the built bundle
-  the way the host does; `tests/contract.test.ts` scans its require targets.
+- The Desktop host (OpenCode Desktop 2.6+, Rune/Psychoscript contract 1.22,
+  ADR-0026) resolves `./gui-experimental` to `dist/gui/plugin.toml` and loads
+  that folder's `init.js` — the legacy Electron `.cjs` bundle is rejected by
+  the server. `init.js` is one esbuild CommonJS bundle of
+  `src/rates-usage/gui/init.ts` (ES2021) that keeps `@opencode/*` and
+  `@rune/*` external (the window injects those modules) and inlines the shared
+  pure Rates & usage modules. The manifest declares `id = "commandcode"`,
+  `contract = "1.22"`, `entry = "init.js"`, `version` from `package.json`, and
+  `capabilities = ["server-rpc"]` (for the usage RPC). The contract types are
+  mirrored in `src/plugin/v2-gui-module.d.ts` and the program type-checks
+  separately (`tsconfig.gui.json`, `tsc -p tsconfig.gui.json` inside
+  `npm run typecheck`). `tests/gui-panel.test.ts` evaluates the built entry the
+  way the host does; `tests/contract.test.ts` scans its require targets.
 - `npm run build` needs [bun](https://bun.sh) on `PATH`: `tsc` emits the server
   halves, then `scripts/build-tui.ts` compiles `src/rates-usage/tui.tsx` with
   `@opentui/solid`'s solid transform so the panel's JSX props stay reactive.
-  The last step, `npm run build:gui` (`scripts/vite-gui.config.mjs`), needs
-  only node: it compiles `src/rates-usage/gui/index.tsx` with
-  `vite-plugin-solid`, writes `dist/gui-experimental.cjs`, and copies the
-  bundle to `dev/opencode-plugin/gui-experimental.cjs` for the local-directory
-  dev flow (a generated artifact, gitignored — the desktop host resolves a
-  nameless directory plugin's GUI entry as a literal `gui-experimental.cjs`
-  file there, and a re-export wrapper cannot work because the window's
-  `require` serves only shared modules).
+  The last step, `npm run build:gui` (`scripts/build-gui.mjs`, esbuild), needs
+  only node: it writes `dist/gui/plugin.toml` + `dist/gui/init.js`, and copies
+  both into `dev/opencode-plugin/` for the local-directory dev flow (generated
+  artifacts, gitignored — a nameless directory plugin resolves its GUI manifest
+  as `plugin.toml` at the directory root; `dev/opencode-plugin/server.mjs` and
+  `tui.mjs` still re-export the built dist bundles).
 - See [ADR-0001](adr/0001-auto-registration-snapshot.md) (auto-registration),
   [ADR-0004](adr/0004-rates-usage-slice.md) (the excisable Rates & usage slice),
   [ADR-0009](adr/0009-version-pinned-provider-specifier.md) (runtime-provider
   specifier), [ADR-0010](adr/0010-dual-v1-v2-plugin-entrypoint.md) (the dual
-  v1/v2 entrypoint, including the TUI half), and
-  [ADR-0025](adr/0025-desktop-gui-bundle.md) (the desktop GUI bundle).
+  v1/v2 entrypoint, including the TUI half),
+  [ADR-0025](adr/0025-desktop-gui-bundle.md) (superseded Electron bundle), and
+  [ADR-0026](adr/0026-psychoscript-desktop-gui.md) (the Psychoscript desktop
+  GUI plugin).
 
 ## Installation mechanics and caching
 
@@ -69,12 +72,14 @@ OpenCode's plugin cache (`~/.cache/opencode/packages/`).
 TUI host resolves each registered package's own `./tui` entrypoint itself, so no
 `tui.json` is involved. Packages are cached under `~/.cache/opencode/npm/`.
 Sibling commands: `opencode plugin list`, `check`, `update [<target>]`, `remove
-<package>`. The Desktop app additionally reads the package's
+<package>`. The Desktop app (2.6+) additionally reads the package's
 `./gui-experimental` export: a named package resolves it through the export map
-(one prebuilt `.cjs` file), and a nameless local _directory_ resolves it as a
-literal `gui-experimental.cjs`/`gui-experimental.js` file beside the server
-entry — which is why `npm run build:gui` drops the bundle into
-`dev/opencode-plugin/` for the dev flow (ADR-0025).
+to `dist/gui/plugin.toml` (a Psychoscript manifest whose folder carries
+`init.js`), and a nameless local _directory_ resolves a `plugin.toml` at its
+root — which is why `npm run build:gui` writes `dist/gui/` and copies
+`plugin.toml` + `init.js` into `dev/opencode-plugin/` for the dev flow
+(ADR-0026). The legacy Electron `.cjs` GUI bundle is no longer supported by the
+2.6 desktop host.
 
 **v2 local plugin directories.** v2 also loads every directory under a
 project's `.opencode/plugins/`, without asking, for any session started there,
@@ -860,3 +865,5 @@ Both e2e scripts are excluded from `npm test`.
 | [0022](adr/0022-sidebar-segment-layout.md)                     | The sidebar segment layout is user state, persisted by each TUI host                               |
 | [0023](adr/0023-http-failures-surface-as-apicallerror.md)      | HTTP failures surface as AI SDK `APICallError`s (status, redacted body, retryable)                 |
 | [0024](adr/0024-catalog-endpoint-membership.md)                | The catalog endpoint decides which models ship; startup reads a disk cache, never the network      |
+| [0025](adr/0025-desktop-gui-bundle.md)                         | Prebuilt Electron CommonJS GUI bundle for the desktop host (superseded by 0026)                    |
+| [0026](adr/0026-psychoscript-desktop-gui.md)                   | Psychoscript `plugin.toml` GUI plugin for OpenCode Desktop 2.6+ (supersedes 0025)                  |

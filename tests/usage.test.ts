@@ -1332,6 +1332,23 @@ run([
   ],
 
   [
+    "compact token counts and request grouping match Intl's en-US output at rounding edges",
+    () => {
+      const rows = (totals: UsageTotals) =>
+        usageRows({ limited: true, totals, fiveHour: { used: 0, cap: 1, exceeded: false } })
+      assertEqual(label(rows({ tokensIn: 1005 }), "Token In"), ["Token In", "1.01K"])
+      assertEqual(label(rows({ tokensOut: 1015 }), "Token Out"), ["Token Out", "1.02K"])
+      assertEqual(label(rows({ tokensOut: 999.999 }), "Token Out"), ["Token Out", "1K"])
+      assertEqual(label(rows({ tokensOut: 999.994 }), "Token Out"), ["Token Out", "999.99"])
+      assertEqual(label(rows({ tokens: 999999 }), "Tokens"), ["Tokens", "1M"])
+      assertEqual(label(rows({ tokens: 1.005 }), "Tokens"), ["Tokens", "1.01"])
+      assertEqual(label(rows({ tokensOut: -1005 }), "Token Out"), ["Token Out", "-1.01K"])
+      assertEqual(label(rows({ requests: 7020 }), "Request"), ["Request", "7,020"])
+      assertEqual(label(rows({ requests: 1234567 }), "Request"), ["Request", "1,234,567"])
+    },
+  ],
+
+  [
     "the Extra Credit row renders the purchased balance, whatever its value",
     () => {
       const extra = (purchasedCredits?: number) =>

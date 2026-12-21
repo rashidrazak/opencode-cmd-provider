@@ -11,7 +11,8 @@ decisions in `docs/adr/`.
   `npm run build:gui`. **`bun` must be on PATH** — the TUI (`dist/tui.js`) is
   built with bun because `tsc`'s `react-jsx` emit is non-reactive (props
   freeze; the sidebar never repaints). CI installs bun. The last step,
-  `build:gui`, is plain node (vite) and needs no bun.
+  `build:gui`, is plain node (esbuild) and needs no bun; it writes the
+  Psychoscript plugin folder `dist/gui/` (`plugin.toml` + `init.js`).
 - `npm test` = typecheck → unit → integration → contract → `format:check`.
 - `npm run lint:secrets` scans the tree with secretlint for Command Code key
   material (`user_`/`cc_` + 8 characters, mirroring `provider/redact.ts`). It is
@@ -111,16 +112,20 @@ fixtures (see `scripts/check-deals-coverage.mjs` and
   `src/plugin/v2-tui-types.ts` mirrors the v2 TUI context, and
   `tests/tui-rates-usage-panel.test.ts` plus `tests/contract.test.ts` pin both halves.
   The Desktop host is the fourth (`src/rates-usage/gui/`, package export
-  `"./gui-experimental"` → `dist/gui-experimental.cjs`, ADR-0025): the app
-  evaluates that one prebuilt CommonJS file in every window with a `require`
-  that serves only shared modules, so the bundle keeps `@opencode/plugin/gui`
-  and the `solid-js` family external and inlines everything else; the SDK types
-  are mirrored in `src/plugin/v2-gui-module.d.ts` (the package must NOT become
-  a dependency — its `solid-js >=1.9.0` peer requirement is a shape
+  `"./gui-experimental"` → `dist/gui/plugin.toml`, ADR-0026; it supersedes
+  ADR-0025's Electron `.cjs` bundle, which OpenCode Desktop 2.6 rejects): the
+  export resolves to a Psychoscript manifest (`plugin.toml` with `id =
+"commandcode"`, `contract = "1.22"`, `capabilities = ["server-rpc"]`) whose
+  folder carries `init.js`, one esbuild CommonJS bundle (`scripts/build-gui.mjs`)
+  that keeps the host-injected `@opencode/*` and `@rune/*` modules external and
+  inlines the shared pure Rates & usage modules. The contract types are mirrored
+  in `src/plugin/v2-gui-module.d.ts` (the `@opencode/plugin` package must NOT
+  become a dependency — its `solid-js >=1.9.0` peer requirement is a shape
   dependency-pins.test.ts cannot model), the program type-checks via
-  `tsconfig.gui.json` (excluded from the root program — the JSX import sources
-  differ), and `tests/gui-panel.test.ts` evaluates the built bundle the way
-  the host does. `npm run build:gui` is plain node (vite) — no bun.
+  `tsconfig.gui.json` (excluded from the root program), and
+  `tests/gui-panel.test.ts` evaluates the built entry the way the host does.
+  The shared `usage.ts` token formatter must stay `Intl`-free (Psychoscript has
+  no `Intl` global). `npm run build:gui` is esbuild — no bun.
 - **`src/rates-usage/` is the excisable Rates & usage slice.** Deleting it plus the
   registration lines in `src/plugin/index.ts` (`enrichProvider`, `tools` and
   `rpc` in the v2 `setup`, `enrichCommandCodeModels` and `planSummaryTool` in

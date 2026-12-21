@@ -20,13 +20,15 @@
 //                and no fallback exists: when the server half has no connected
 //                credential the answer is the notice, never another account.
 //
-// The same port and the same TUI-side loader serve the OpenCode Desktop GUI
-// panel (src/rates-usage/gui/panel.tsx): a desktop window has no connection
-// service either, so it calls the port through its own `ctx.client.rpc`, and
-// the server half — the desktop app's own background server, which already
-// loads the plugin — answers with the same fetch. The wire contract and its
-// parsers live in `usage-rpc-protocol.ts` so neither client pulls the server's
-// fetch path into its bundle.
+// The same port serves the OpenCode Desktop GUI panel (src/rates-usage/gui/):
+// a Psychoscript window half has no connection service either; it calls the
+// port through `Server.RpcAsync("commandcode", "usage", …)` (requires the
+// `server-rpc` capability, ADR-0026) and the server half — the desktop app's
+// own background server, which already loads the plugin — answers with the
+// same fetch. The GUI loader lives in `gui/rpc.ts` (no `progress` events cross
+// that API). The wire contract and its parsers live in
+// `usage-rpc-protocol.ts` so neither client pulls the server's fetch path into
+// its bundle.
 //
 // The module imports no runtime `@opencode/*` (the port's definition is a
 // plain JSON-Schema object) and no TUI runtime.

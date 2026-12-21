@@ -1,305 +1,560 @@
-// src/plugin/v2-gui-module.d.ts — the OpenCode v2 desktop GUI SDK, mirrored
-// structurally (ADR-0010's mirror rule, now for the third host): the shapes of
-// `@opencode/plugin/gui` the Rates & usage GUI half (src/rates-usage/gui/)
-// consumes, as shipped by the desktop app this release targets (2.2.7), plus
-// the 2.3.0 store's optional per-location model ref verified live.
+// src/plugin/v2-gui-module.d.ts — the OpenCode Desktop GUI plugin SDK, mirrored
+// structurally (ADR-0010's mirror rule; ADR-0026): the Psychoscript contract
+// 1.22 types the Rates & usage GUI half (src/rates-usage/gui/) consumes, as
+// shipped by the desktop app this release targets (2.6.x).
 //
-// The package is deliberately NOT a dependency of this repo:
-// tests/dependency-pins.test.ts fails the tree when an installed package states
-// a `solid-js` requirement the gate cannot model (`@opencode/plugin` 2.2.7
-// peer-requires `>=1.9.0`, an unmodelled shape), and a runtime import would be
-// wrong anyway — the desktop host *injects* this module into every window
-// bundle it evaluates (`evaluatePluginBundle` provides `@opencode/plugin/gui`,
-// `solid-js`/`web`/`store`, `effect`, `@opencode/client` and nothing else), so
-// the built `./gui-experimental` bundle must keep it external.
+// OpenCode Desktop 2.6 replaced the Electron/Solid `@opencode/plugin/gui`
+// runtime with Psychoscript: a plugin is a folder with a `plugin.toml` manifest
+// and plain JS/TS source (or a prebuilt CommonJS bundle) that the desktop
+// injects the `@opencode/plugin` and `@opencode/ui` modules into. The official
+// editor declarations live in the `@opencode/plugin/gui-experimental/
+// opencode.d.ts` package export, but that package cannot become a dependency
+// of this repo: `@opencode/plugin` 2.6.6 peer-requires `solid-js >=1.9.0`, a
+// requirement shape `tests/dependency-pins.test.ts` deliberately cannot model
+// (see ADR-0026). So this file mirrors the contract slice we use — top-level
+// ambient globals (as the generated `opencode.d.ts` declares them) plus the two
+// host modules.
 //
-// Mirrored, with names and doc comments trimmed to what we use:
-//   - `Plugin.define` (the `./gui-experimental` default export)
-//   - registries `Panel`, `Command`, `MenuItem`, `Style` and their items
-//   - the `Context` slice setup receives (`id`, `client`, `add`, `layout`,
-//     `sessions`, `ui`)
-//   - `createKeyed` (reactive side effects with per-key owners)
-//   - the session/server/data shapes the panel reads (`MountedSession`,
-//     `ServerRef`, `Data` — the `@opencode/client/solid` store's slices the
-//     panel touches, including the `settings`/`cost` model fields the v2 TUI
-//     reads for the same enrichment payload)
-// Anything the mirror omits stays omitted on purpose: widening it is how the
-// mirror drifts from the SDK without anyone noticing. When the desktop SDK
-// moves, this file fails to compile against the moved call sites — the same
-// loud failure the other mirrors give.
-declare module "@opencode/plugin/gui" {
-  import type { Accessor, JSX } from "solid-js"
+// Mirrored: `@opencode/plugin` (`defineWindow`), `@opencode/ui` (the `ui.*`
+// node constructors used), `WindowContext`, the contribution specs (`PanelSpec`,
+// `CommandSpec`, `MenuItemSpec`), the host services used (`Sessions`, `Models`,
+// `Server`, `Layout`), and the reactive primitives (`Signal`, `ScriptSignal`,
+// `Contribution`, `View`, `task`). When the desktop SDK moves, widen this
+// mirror deliberately — the GUI program then fails the type-check at any moved
+// call site, the same loud failure the other host mirrors give.
 
-  /** Undoes a registration, or tears something down. */
-  export type Cleanup = () => void | Promise<void>
+// Semantic tokens the panel uses (`Color` is one of these or a hex literal).
 
-  /** A token kind: a typed list that accepts contributions. */
-  export interface Registry<T> {
-    readonly kind: "registry"
-    readonly id: string
-  }
+type SemanticToken =
+  | "bg-base"
+  | "surface-1"
+  | "text-strong"
+  | "text-base"
+  | "text-weak"
+  | "text-weaker"
+  | "border-weak"
+  | "status-success"
+  | "status-warning"
+  | "status-danger"
 
-  /**
-   * The `OpenCodeClient` slice the usage bridge (ADR-0020) drives: the plugin
-   * RPC subclient, with the one method (`usage`) and the one event channel
-   * (`progress`) `USAGE_RPC_DEFINITION` declares. Mirrored structurally so
-   * `createUsageRpcLoader` accepts the context client as-is.
-   */
-  export interface OpenCodeClient {
-    rpc(definition: unknown): {
-      usage(input: unknown, callOptions?: { readonly signal?: AbortSignal }): Promise<unknown>
-      events: {
-        on(
-          name: string,
-          handler: (event: unknown) => void,
-          options?: { readonly signal?: AbortSignal },
-        ): () => void
-      }
-    }
-  }
+type HexColor = `#${string}`
+type Color = SemanticToken | HexColor
 
-  /** One context-tier entry of a desktop model record's cost array. */
-  export interface ModelCost {
-    readonly tier?: unknown
-    readonly input?: unknown
-    readonly output?: unknown
-    readonly cache?: { readonly read?: unknown; readonly write?: unknown }
-  }
+// Enums -------------------------------------------------------------------------
 
-  /** One desktop model record: `panel-rows.ts`'s `V2ModelCandidate` source. */
-  export interface ModelInfo {
-    readonly id: string
-    readonly providerID: string
-    readonly settings?: Readonly<Record<string, unknown>>
-    readonly cost?: readonly ModelCost[]
-  }
+type FontWeight = "regular" | "medium" | "semibold" | "bold" | number
+type UiAlign = "start" | "center" | "end" | "stretch"
+type UiJustify = "start" | "center" | "end" | "between"
+type UiSize = number | "full" | `${number}%`
+type MemoVersion = string | number | boolean | null | undefined
+type IconName = string
+type PanelMobileKind = "tab" | "menu" | "drawer"
+type CommandSection = "general" | "session" | "navigation" | "model" | "terminal" | "prompt"
+type MenuName =
+  "session.panel" | "server.add" | "server.row" | "session.message" | "session.row" | "composer.add"
+type ResourceStatus = "loading" | "ready" | "error"
+type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD"
+type PanelState = "closed" | "listed" | "selected" | "visible"
+type OpenPanelMode = "open" | "preview" | "append" | "select"
+type ResolvedPanelPane = "side" | "split" | "bottom"
+type DisposeReason = "quit" | "reload" | "disable" | "window-close"
+type UiEventKind =
+  | "press"
+  | "middle-press"
+  | "hover"
+  | "submit"
+  | "change"
+  | "select"
+  | "visible-rows"
+  | "pointer-down"
+  | "pointer-move"
+  | "pointer-up"
+  | "scroll"
+  | "key-down"
+  | "key-up"
+  | "drag"
+  | "link"
 
-  /** One location's identity: the model catalog is stored per location. */
-  export interface LocationRef {
-    readonly directory: string
-    readonly workspaceID?: string
-  }
+// Opaque host types ------------------------------------------------------------
 
-  /** One desktop session record: the panel reads its selected model. */
-  export interface SessionInfo {
-    readonly id: string
-    readonly model?: { readonly id: string; readonly providerID: string }
-    readonly location?: LocationRef
-  }
+/** An element a `ui.*` constructor built. Pass it to a parent or return it from a render. */
+interface UiNode {
+  readonly __opencodeBrand: "UiNode"
+}
 
-  /**
-   * A server's synced client-local data (the `@opencode/client/solid` store's
-   * slices the panel touches): session records, the model catalog, and the
-   * event subscription the completed-turn signal rides (ADR-0020 rule 3).
-   * Reactive.
-   */
-  export interface Data {
-    readonly session: { get(sessionID: string): SessionInfo | undefined }
-    readonly location: {
-      readonly model: { list(ref?: LocationRef): readonly ModelInfo[] | undefined }
-    }
-    on(type: string, handler: (event: { data: { sessionID: string } }) => void): () => void
-  }
+/** What `plugin.defineWindow` and `plugin.defineApp` return. Export it from the entry module. */
+interface PluginHalf {
+  readonly __opencodeBrand: "PluginHalf"
+}
 
-  /**
-   * A server the app lists. One ref per id that follows the live connection:
-   * read `client` and `data` from it each time, as a restarted server gets a
-   * new controller under the same id.
-   */
-  export interface ServerRef {
-    readonly id: string
-    readonly name: string
-    readonly client: OpenCodeClient
-    readonly data: Data
-  }
+// Reactive primitives -----------------------------------------------------------
 
-  /** A session owned by an open shell tab. */
-  export interface SessionRef {
-    /** `${server id}\n${session id}`: unique across servers. */
-    readonly key: string
-    readonly id: string
-    readonly tab: string
-    readonly server: ServerRef
-    readonly pending: boolean
-  }
+/** An event source. Connections disconnect on their own when the plugin half that made them goes away. */
+interface Signal<T extends unknown[] = []> {
+  Connect(callback: (...args: T) => void): Connection
+  Once(callback: (...args: T) => void): Connection
+  Wait(): Promise<T extends [] ? void : T extends [infer Single] ? Single : T>
+}
 
-  /** A routed session on the session screen, as a panel render receives it. */
-  export interface MountedSession extends SessionRef {
-    /** This routing visit: a new object each time the session is routed. */
-    readonly visit: object
-    readonly directory: string
-  }
+/** A signal a plugin fires itself, from `ctx.CreateSignal()`. */
+interface ScriptSignal<T extends unknown[] = []> {
+  Connect(callback: (...args: T) => void): Connection
+  Once(callback: (...args: T) => void): Connection
+  Wait(): Promise<T extends [] ? void : T extends [infer Single] ? Single : T>
+  /** Fires the signal, adds 1 to its version and asks the window to redraw. */
+  Fire(...args: T): void
+  Version(): number
+}
 
-  /** One tab a side `Panel` lists in the session's strip. */
-  export interface PanelTab {
-    /** Host key is `${plugin}:${id}`. */
-    readonly id: string
-    /** Accessible name, and the trigger content when `label` is absent. */
-    readonly title: string
-    /** Listed without being opened, before every other tab, never closed. */
-    readonly pinned?: boolean
-  }
+interface Connection {
+  readonly Connected: boolean
+  Disconnect(): void
+}
 
-  /** What `Panel.render` receives. Fields are reactive getters. */
-  export interface PanelProps {
-    readonly tab: PanelTab
-    readonly session: MountedSession
-    /** The session screen that owns this panel's files and composer. */
-    readonly screen: object
-  }
+/** A contribution a plugin added. The host withdraws it when the plugin half goes away. */
+interface Contribution {
+  Withdraw(): void
+  Refresh(): void
+}
 
-  /** A panel: the tabs a plugin shows in a session's side region. */
-  export interface Panel {
-    /** The panel's id, unique within the plugin. */
-    readonly id: string
-    readonly region: "side"
-    /**
-     * Gives the panel a side region width of its own; `"narrow"` is the
-     * narrowest the region goes. Omitted, the panel shares the conversation's
-     * width.
-     */
-    readonly width?: number | "narrow"
-    /**
-     * Reactive, and runs again when another session is routed or what it reads
-     * changes. List this panel's stored tab ids that still apply, plus any
-     * pinned tab. Return the same tab object while it is unchanged.
-     */
-    list(input: {
-      readonly session: MountedSession
-      readonly screen: object
-      readonly open: readonly string[]
-    }): readonly PanelTab[]
-    /** Renders a tab's content once; its own reactivity updates it. */
-    render(props: PanelProps): JSX.Element
-  }
+/** A scheduled task handle returned by `task.spawn`, `task.defer`, or `task.delay`. */
+interface TaskHandle {
+  cancel(): void
+}
 
-  /** A command in the palette. The host publishes it as `${plugin}.${id}`. */
-  export interface Command {
-    readonly id: string
-    readonly title: string
-    readonly description?: string
-    /** Extra words the palette matches, separated by spaces. */
-    readonly keywords?: string
-    readonly group?: string
-    readonly section?: "general" | "session" | "navigation" | "model" | "terminal" | "prompt"
-    readonly bind?: string
-    /**
-     * Also offers the command as a composer slash command. The GUI half never
-     * sets this: slash semantics in the desktop composer are ambiguous.
-     */
-    readonly slash?: { readonly name: string; readonly arguments?: true }
-    readonly hidden?: true
-    /** False takes the command out of the palette and turns its keybind off. */
-    readonly enabled?: boolean
-    /** Runs the command. Return `false` to decline the key. */
-    run(input?: string): void | false | Promise<void>
-  }
+/** Cooperative scheduling on the host's frame clock. */
+interface TaskLibrary {
+  spawn<A extends unknown[], R = unknown>(callback: (...args: A) => R, ...args: A): TaskHandle
+  defer<A extends unknown[], R = unknown>(callback: (...args: A) => R, ...args: A): TaskHandle
+  delay<A extends unknown[], R = unknown>(
+    seconds: number,
+    callback: (...args: A) => R,
+    ...args: A
+  ): TaskHandle
+  wait(seconds?: number): Promise<number>
+  cancel(handle: TaskHandle): void
+}
 
-  /** An item of the + menu before the side panel tabs (`menu: "session.panel"`). */
-  export interface MenuItem {
-    /** The item's id, unique within the plugin. */
-    readonly id: string
-    readonly title: string
-    /** Items list in ascending order. Defaults to 0. */
-    readonly order?: number
-    readonly menu: "session.panel"
-    /** The item's icon (an `IconName`; widened to `string` in this mirror). */
-    readonly icon?: string
-    /** Published command id whose shortcut the item shows. */
-    readonly keybind?: string
-    /** A short muted detail after the title where the item lists as a launcher. */
-    readonly description?: string
-    /** Makes + run this item directly instead of showing launcher choices. */
-    readonly primary?: true
-    run(): void
-  }
+declare const task: TaskLibrary
 
-  /** The app's own components slice the panel uses (an `IconName` is widened). */
-  export interface Ui {
-    Icon(props: {
-      readonly name: string
-      readonly size?: "small" | "normal" | "large"
-      readonly class?: string
-    }): JSX.Element
-    IconButton(props: {
-      readonly icon: string
-      /** The button's accessible name. Pass translated copy; it is not shown. */
-      readonly label: string
-      readonly onClick?: (event: MouseEvent) => void
-      readonly variant?: "neutral" | "ghost" | "ghost-muted"
-      readonly size?: "small" | "normal" | "large"
-      readonly busy?: boolean
-      readonly class?: string
-    }): JSX.Element
-    Tooltip(props: {
-      readonly value: JSX.Element
-      readonly keys?: readonly string[]
-      readonly placement?: "top" | "bottom" | "left" | "right"
-      readonly children: JSX.Element
-    }): JSX.Element
-  }
+// View / events -----------------------------------------------------------------
 
-  /** The window context `Plugin.define`'s setup receives (the slice we use). */
-  export interface Context {
-    /** The plugin's id — the server half's (`commandcode`). */
-    readonly id: string
-    /** The client of the server that runs the plugin (the app's own server). */
-    readonly client: OpenCodeClient
-    /** Aborts when the plugin is disabled, reloaded or its window closes. */
-    readonly signal: AbortSignal
-    /** Contributes a fixed item to a registry. */
-    add<T>(registry: Registry<T>, item: T): Cleanup
-    /** Contributes an item that follows reactive state. */
-    add<T>(registry: Registry<T>, item: () => T | undefined): Cleanup
-    /** The session layout: side panel tabs. Panel keys are `${plugin}:${id}`. */
-    readonly layout: {
-      open(
-        key: string,
-        session: SessionRef,
-        options?: {
-          readonly tab?: "open" | "preview" | "append" | "select"
-          readonly background?: boolean
-        },
-      ): void
-      state(key: string, session: SessionRef): "closed" | "open" | "active" | "visible"
-    }
-    /** The sessions of open shell tabs, and the mounted one. */
-    readonly sessions: {
-      list(): readonly SessionRef[]
-      current(): MountedSession | undefined
-    }
-    /** The app's own components, so a plugin's UI matches the host's. */
-    readonly ui: Ui
-  }
+interface UiEvent {
+  kind: UiEventKind
+  key?: string
+  text?: string
+  checked?: boolean
+  value?: string
+  [field: string]: unknown
+}
 
-  /**
-   * Defines a plugin's GUI — the default export of its `./gui-experimental`
-   * bundle. Declares no id: the host assigns the server plugin's (`ctx.id`).
-   * Returns the same object.
-   */
-  export declare const Plugin: {
-    define<const D extends { readonly setup?: (ctx: Context) => Cleanup | void }>(plugin: D): D
-  }
+type UiHandler = (event: UiEvent) => void
 
-  /** The registry of panels: tabs in the session's side region. */
-  export declare const Panel: Registry<Panel>
-  /** The registry of palette commands. */
-  export declare const Command: Registry<Command>
-  /** The registry of host menu items. */
-  export declare const MenuItem: Registry<MenuItem>
-  /** The registry of CSS the host adds to the document while contributed. */
-  export declare const Style: Registry<string>
+/** What a render callback receives first. Render callbacks must be synchronous. */
+interface View {
+  readonly dark: boolean
+  readonly reducedMotion: boolean
+  Memo(key: string, version: MemoVersion, build: () => UiNode | null | undefined): UiNode | null
+  Handler(callback: UiHandler): UiHandler
+}
 
-  /**
-   * Runs `fn` once per key of `source` (like `<Show keyed>`), each run with its
-   * own owner: its `onCleanup` and registrations end with it. The way plugin
-   * code syncs with something outside Solid — here, the server data store's
-   * event subscription, re-subscribed per data generation (a restarted server
-   * swaps the object).
-   */
-  export declare function createKeyed<T>(
-    source: Accessor<T>,
-    fn: (value: T) => void,
-    options?: { readonly equals?: (previous: T, next: T) => boolean },
-  ): void
+// UI node props (the slice the panel uses) ---------------------------------------
+
+interface UiLayoutProps {
+  key?: string
+  w?: UiSize
+  h?: UiSize
+  minW?: number
+  minH?: number
+  maxW?: number
+  maxH?: number
+  grow?: number
+  shrink?: boolean
+  pad?: number
+  px?: number
+  py?: number
+  pt?: number
+  pr?: number
+  pb?: number
+  pl?: number
+  m?: number
+  mx?: number
+  my?: number
+  mt?: number
+  mr?: number
+  mb?: number
+  ml?: number
+  opacity?: number
+  label?: string
+  help?: string
+  role?: string
+}
+
+interface UiBoxProps extends UiLayoutProps {
+  gap?: number
+  align?: UiAlign
+  justify?: UiJustify
+  center?: boolean
+  wrap?: boolean
+  fill?: Color
+  scrollY?: boolean
+  scrollX?: boolean
+  color?: Color
+}
+
+interface UiTextProps extends UiLayoutProps {
+  size?: number
+  weight?: FontWeight
+  lineHeight?: number
+  color?: Color
+  mono?: boolean
+  tabular?: boolean
+  wrap?: boolean
+  noWrap?: boolean
+  truncate?: boolean
+  selectable?: boolean
+  textAlign?: "start" | "center" | "end"
+  maxLines?: number
+}
+
+interface UiRichSegment {
+  text: string | number
+  color?: Color
+  bold?: boolean
+  weight?: FontWeight
+  italic?: boolean
+  mono?: boolean
+  size?: number
+  underline?: boolean | Color
+  strike?: boolean | Color
+  href?: string
+}
+
+type UiRichItem = string | number | UiRichSegment | false | null | undefined
+
+interface UiSpacerProps extends UiLayoutProps {}
+
+interface UiProgressBarProps extends UiLayoutProps {
+  value?: number
+  max?: number
+  tone?: "accent" | "success" | "warning" | "danger" | "neutral"
+  height?: number
+  indeterminate?: boolean
+  label?: string
+}
+
+type ButtonVariant =
+  "neutral" | "contrast" | "primary" | "ghost" | "ghost-muted" | "outline" | "danger" | "submit"
+type ControlSize = "small" | "normal" | "large"
+
+interface UiIconButtonProps extends UiLayoutProps {
+  icon: IconName
+  variant?: ButtonVariant
+  size?: ControlSize
+  disabled?: boolean
+  pressed?: boolean
+  color?: Color
+  keybind?: string
+  onPress?: UiHandler
+}
+
+/** `require("@opencode/ui")`: the `ui.*` node constructors this plugin uses. */
+interface UiLibrary {
+  col(props: UiBoxProps, children?: (UiNode | string | number | null | undefined | false)[]): UiNode
+  row(props: UiBoxProps, children?: (UiNode | string | number | null | undefined | false)[]): UiNode
+  box(props: UiBoxProps, children?: (UiNode | string | number | null | undefined | false)[]): UiNode
+  text(content: string | number, props?: UiTextProps): UiNode
+  rich(items: UiRichItem[], props?: UiTextProps): UiNode
+  progressBar(props: UiProgressBarProps): UiNode
+  iconButton(props: UiIconButtonProps): UiNode
+}
+
+// Host services ------------------------------------------------------------------
+
+/** A session as the app holds it (the slice the panel reads). */
+interface Session {
+  id: string
+  serverId: string
+  directory: string
+  title: string
+  providerId?: string
+  modelId?: string
+  busy: boolean
+  version: number
+  [field: string]: unknown
+}
+
+interface SessionsService {
+  Get(sessionId: string, server?: string): Session | null
+  Routed(): Session | null
+  readonly Changed: Signal<[Session]>
+  readonly RoutedChanged: Signal<[Session | undefined]>
+}
+
+interface ModelEntry {
+  providerId: string
+  modelId: string
+  name: string
+  free: boolean
+  paid: boolean
+}
+
+interface ModelsService {
+  List(): ModelEntry[]
+  readonly Changed: Signal<[]>
+}
+
+interface ServerResponse<T = any> {
+  ok: boolean
+  status: number
+  json?: T
+  text: string
+  error?: string
+}
+
+interface ServerRequestOptions {
+  server?: string
+  directory?: string
+  headers?: Record<string, string>
+  timeout?: number
+}
+
+interface ServerResourceOptions {
+  server?: string
+}
+
+interface ServerEventOptions {
+  server?: string
+  allServers?: boolean
+}
+
+interface ServerEvent<T = any> {
+  type: string
+  data: T
+  serverId: string
+  server?: string
+  directory?: string
+}
+
+/** One item a `items: true` resource read splits out of a list answer. */
+interface ResourceItem {
+  id: string
+  kind: string
+  created?: number
+  text: string
+}
+
+interface Resource<T = any> {
+  status: ResourceStatus
+  json?: T
+  items?: ResourceItem[]
+  text?: string
+  error?: string
+  generation: number
+}
+
+interface ServerService {
+  RequestAsync<T = any>(
+    method: HttpMethod,
+    path: string,
+    body?: any,
+    options?: ServerRequestOptions,
+  ): Promise<ServerResponse<T>>
+  Resource<T = any>(
+    path: string,
+    version: MemoVersion,
+    items?: boolean,
+    options?: ServerResourceOptions,
+  ): Resource<T>
+  Resource<T = any>(
+    path: string,
+    version: MemoVersion,
+    options?: ServerResourceOptions,
+  ): Resource<T>
+  Invalidate(prefix: string): void
+  OnEvent<T = any>(prefix: string, options?: ServerEventOptions): Signal<[ServerEvent<T>]>
+  EncodeUri(text: string): string
+  Version(): string | null
+  IsLocal(): boolean
+  IsLive(): boolean
+  CanWrite(): boolean
+  RpcAsync<T = any, TInput = any>(
+    rpcId: string,
+    method: string,
+    input?: TInput,
+    options?: ServerRequestOptions,
+  ): Promise<ServerResponse<T>>
+  readonly Connected: Signal<[boolean]>
+}
+
+interface OpenPanelOptions {
+  sessionId?: string
+  instance?: string
+  background?: boolean
+  transition?: "default" | "none"
+  mode?: OpenPanelMode
+  pane?: ResolvedPanelPane
+}
+
+interface LayoutService {
+  OpenPanel(panelId: string, options?: OpenPanelOptions): void
+  TogglePanel(panelId: string, options?: OpenPanelOptions): void
+  ClosePanel(panelId: string, options?: OpenPanelOptions): void
+  PanelState(panelId: string, sessionId?: string): PanelState
+  RegionOpen(sessionId?: string): boolean
+}
+
+// Contributions ------------------------------------------------------------------
+
+interface PanelMobileView {
+  title: string
+  order: number
+  kind: PanelMobileKind
+  icon?: IconName
+  cached?: boolean
+}
+
+interface ClosedTab {
+  title?: string
+  icon?: IconName
+  detail?: string
+  data?: string
+}
+
+interface PanelProps {
+  sessionId: string
+  directory: string
+  instance?: string
+  active: boolean
+  placement: "side" | "mobile"
+  restored?: boolean
+  width: number
+  height: number
+  compact?: boolean
+}
+
+interface PanelSpec {
+  id: string
+  title: string
+  description?: string
+  icon?: IconName
+  order?: number
+  wide?: boolean
+  width?: number
+  transient?: boolean
+  launcher?: boolean
+  first?: boolean
+  fallback?: boolean
+  mobile?: PanelMobileView
+  enabled?: boolean | ((sessionId: string) => boolean)
+  pane?: "side" | "bottom" | "dock"
+  closed?: ClosedTab
+  isWide?: () => boolean
+  tabTitle?: (sessionId: string) => string
+  render: (view: View, props: PanelProps) => UiNode | null | undefined
+  onClose?: (props: PanelProps) => void
+  onFocus?: (props: PanelProps) => void
+}
+
+interface CommandSpec {
+  id: string
+  title: string
+  description?: string
+  keywords?: string
+  group?: string
+  order?: number
+  section?: CommandSection
+  bind?: string
+  follows?: string
+  slash?: { name: string; arguments?: true }
+  hidden?: boolean | (() => boolean)
+  suggested?: boolean
+  featured?: boolean
+  enabled?: boolean | (() => boolean)
+  editable?: boolean
+  requiresSession?: boolean
+  run: (input?: string) => any
+}
+
+interface SessionPanelMenuItemSpec {
+  menu: "session.panel"
+  id: string
+  title: string
+  order?: number
+  icon?: IconName
+  keybind?: string
+  description?: string
+  primary?: boolean
+  when?: (sessionId: string) => boolean | null | undefined
+  opened?: (sessionId: string) => boolean | null | undefined
+  detail?: (sessionId: string) => string | null | undefined
+  enabled?: (sessionId: string) => boolean | null | undefined
+  hover?: (sessionId: string) => void
+  run: (sessionId?: string) => void
+}
+
+interface ServerAddMenuItemSpec {
+  menu: "server.add"
+  id: string
+  title: string
+  order?: number
+  run(): void
+}
+
+interface ServerRowMenuItemSpec {
+  menu: "server.row"
+  id: string
+  title: string
+  order?: number
+  when?: (server: string) => boolean
+  enabled?: (server: string) => boolean
+  run(server: string): void
+}
+
+type MenuItemSpec = SessionPanelMenuItemSpec | ServerAddMenuItemSpec | ServerRowMenuItemSpec
+
+// Window context and plugin library ------------------------------------------------
+
+interface WindowContext {
+  readonly id: string
+  readonly half: "window" | "app"
+  readonly contract: string
+  readonly options: Readonly<Record<string, unknown>>
+  CreateSignal<T extends unknown[] = any[]>(): ScriptSignal<T>
+  BindHotState<T = any>(save: () => T, load: (state: T) => void): void
+  GetService(name: "Sessions"): SessionsService
+  GetService(name: "Models"): ModelsService
+  GetService(name: "Server"): ServerService
+  GetService(name: "Layout"): LayoutService
+  AddPanel(spec: PanelSpec): Contribution
+  AddCommand(spec: CommandSpec): Contribution
+  AddMenuItem(spec: MenuItemSpec): Contribution
+  readonly Disposing: Signal<[DisposeReason]>
+}
+
+interface PluginLibrary {
+  readonly contract: string
+  defineWindow<TOptions = Record<string, unknown>>(
+    setup: (ctx: WindowContext & { options: Readonly<TOptions> }) => void,
+  ): PluginHalf
+  defineApp<TOptions = Record<string, unknown>>(
+    setup: (ctx: WindowContext & { options: Readonly<TOptions> }) => void,
+  ): PluginHalf
+}
+
+// Host modules -----------------------------------------------------------------------
+
+declare module "@opencode/plugin" {
+  const plugin: PluginLibrary
+  export = plugin
+}
+
+declare module "@opencode/ui" {
+  const ui: UiLibrary
+  export = ui
+}
+
+declare module "@rune/signal" {
+  const signal: { new <T extends unknown[] = any[]>(): ScriptSignal<T> }
+  export = signal
 }

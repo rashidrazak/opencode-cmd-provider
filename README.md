@@ -81,8 +81,13 @@ service with `opencode service restart`.
 
 The desktop app picks up the same install. **Quit and reopen the app** after
 installing: its windows load the plugin when they start, so an open window
-keeps running without it. Once reopened, the `[CMD]` models are in the model
-picker and the **Command Code** side-panel tab is available — see
+keeps running without it. On first load, OpenCode asks you to **enable the
+plugin** and shows what it requests — the Command Code panel needs the
+`server-rpc` capability to read your live usage through the plugin's own
+server. Approve it once; the switch and a **Reload** button live in **Settings
+› Extensions › Plugins** if you want to turn the panel off or reload it. Once
+reopened and enabled, the `[CMD]` models are in the model picker and the
+**Command Code** side-panel tab is available — see
 [The panel in the desktop app](#the-panel-in-the-desktop-app).
 
 If an install command fails on your machine, you can add the plugin to your
@@ -176,6 +181,11 @@ Both are offered only while the session's model is a Command Code one; switch
 to another provider's model and they disappear until you switch back. Usage
 refreshes after each completed turn, and the refresh button in the panel's
 header fetches it again on demand.
+
+The first time the panel loads, OpenCode asks you to enable the plugin (for the
+`server-rpc` capability it uses for live usage). If the tab is not there after
+updating the plugin, check **Settings › Extensions › Plugins**: turn the plugin
+on or press **Reload**, then reopen the session.
 
 The desktop tab always shows every segment in the default order. Showing,
 hiding and reordering segments (`/cmd-rates-usage`) is available in the

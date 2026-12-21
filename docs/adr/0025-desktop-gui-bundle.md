@@ -1,6 +1,8 @@
 # ADR-0025: A prebuilt CommonJS GUI bundle for the OpenCode Desktop host
 
-Status: accepted
+Status: superseded by [ADR-0026](0026-psychoscript-desktop-gui.md). OpenCode
+Desktop 2.6 dropped the Electron `.cjs` GUI bundle contract; the panel is now
+a Psychoscript plugin (`plugin.toml` + `init.js`) under `dist/gui/`.
 
 ## Context
 

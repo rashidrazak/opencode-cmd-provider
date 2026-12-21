@@ -1,206 +1,423 @@
-// tests/gui-panel.test.ts — the OpenCode Desktop GUI half, tested the way the
-// host loads it. The desktop app evaluates `./gui-experimental` with
-// `new Function("require", "module", "exports", code)`, where `require` serves
-// only the modules the app shares with GUI bundles (`@opencode/plugin/gui`,
-// `solid-js`/`web`/`store`; anything else fails the evaluation). So this file:
+// tests/gui-panel.test.ts — the OpenCode Desktop GUI half (Psychoscript plugin,
+// contract 1.22, ADR-0026), tested at three levels:
 //
-//   1. unit-tests the pure view mapping (src/rates-usage/gui/rows.ts) directly;
-//   2. evaluates the BUILT dist/gui-experimental.cjs through that exact
-//      Function mechanism with a stub for the GUI SDK and the real solid-js
-//      for the rest, pins the require set to the shared modules, and runs the
-//      `setup` against a fake context to pin every contribution: the
-//      stylesheet, the side panel (id, region, the Command Code gate and the
-//      stable tab object), the palette command and the + menu item, all
-//      opening the same `${ctx.id}:rates-usage` layout key.
+//   1. packaging: the built plugin folder (dist/gui/plugin.toml + init.js) exists
+//      and its manifest names the contract fields the host validates;
+//   2. pure units: the SDK-free helpers (rows, panel-model, rpc, idle, render)
+//      are imported and driven directly;
+//   3. host contract: the BUILT dist/gui/init.js is evaluated as a CommonJS
+//      entry with stubbed `@opencode/plugin` / `@opencode/ui` modules and a fake
+//      window context, pinning the require set, the panel + command
+//      contributions (and the ABSENCE of a separate MenuItem beside the
+//      panel's own launcher), the Command Code gate, the model-catalog read,
+//      the usage RPC chain, the controller lifecycle and the refresh/turn
+//      wiring.
 //
-// It needs `npm run build:gui` to have produced the bundle. CI's `npm run
-// build` step runs before `npm test`, but `npm test` itself never builds —
-// locally, run `npm run build:gui` first. Nothing here imports
-// `@opencode/plugin/gui` itself — the package is deliberately not a dependency
-// (tests/dependency-pins.test.ts), and the stub module the sandbox provides is
-// the structural mirror's runtime twin.
-import { existsSync, readFileSync } from "node:fs"
+// It needs `npm run build:gui` to have produced dist/gui/ (CI's `npm run build`
+// runs before `npm test`; locally run `npm run build:gui` first).
+import { existsSync, readFileSync, statSync } from "node:fs"
 import { createRequire } from "node:module"
 import { join } from "node:path"
-import { fileURLToPath, pathToFileURL } from "node:url"
+import { fileURLToPath } from "node:url"
 import { assert, assertEqual, run } from "./harness.js"
-import { DESKTOP_SHARED_MODULES } from "./gui-shared-modules.js"
 
-const HERE = join(fileURLToPath(new URL(".", import.meta.url)))
-const ROOT = join(HERE, "..")
-const BUNDLE = join(ROOT, "dist", "gui-experimental.cjs")
+const require = createRequire(import.meta.url)
+const ROOT = fileURLToPath(new URL("..", import.meta.url))
+const GUI_DIR = join(ROOT, "dist", "gui")
+const MANIFEST = join(GUI_DIR, "plugin.toml")
+const ENTRY = join(GUI_DIR, "init.js")
+const pkg = require("../package.json") as { version: string }
 
-/**
- * The runtime twin of src/plugin/v2-gui-module.d.ts's mirror: registry tokens
- * the host identity-checks (so the bundle must require them, never inline
- * them), `Plugin.define` as the identity it is, and a `createKeyed` that runs
- * its body untracked (the sandbox never renders, so no owner is needed).
- */
-function createGuiSdkStub() {
-  const registry = (id: string) => ({ kind: "registry", id })
-  return {
-    Plugin: { define: (definition: unknown) => definition },
-    Panel: registry("gui.panel"),
-    Command: registry("gui.command"),
-    MenuItem: registry("gui.menu-item"),
-    Style: registry("gui.style"),
-    createKeyed: (source: () => unknown, fn: (value: unknown) => void) => fn(source()),
+function readManifestValue(toml: string, key: string): string | undefined {
+  const match = new RegExp(`^${key}\\s*=\\s*"([^"]*)"`, "m").exec(toml)
+  return match?.[1]
+}
+
+// ---------------------------------------------------------------- fake host
+
+interface FakeNode {
+  type: string
+  props: Record<string, unknown>
+  children: unknown
+}
+
+function fakeSignal() {
+  const listeners: Array<(...args: unknown[]) => void> = []
+  let version = 0
+  const fire = (...args: unknown[]) => {
+    version += 1
+    for (const listener of [...listeners]) listener(...args)
   }
-}
-
-/**
- * A stub for the `solid-js` family: the sandbox never renders, but the
- * compiled DOM helpers are required at load (`delegateEvents` runs at module
- * scope), and Node resolves `solid-js/web` to its SSR build, whose helpers
- * throw outside a browser. Every property is a no-op function, exactly inert
- * enough to evaluate the bundle the way a window would.
- */
-function createSolidStub(): unknown {
-  return new Proxy(
-    { __esModule: true },
-    {
-      get: (_target, name) => (name === "__esModule" ? true : (..._args: unknown[]) => undefined),
-    },
-  )
-}
-
-interface RecordedAdd {
-  registry: { kind: string; id: string }
-  item: unknown
-}
-
-/** A fake window context: records `add` calls and `layout.open` writes. */
-interface FakeCtx {
-  readonly adds: RecordedAdd[]
-  readonly opened: Array<{ key: string; session: unknown }>
-  readonly id: string
-  readonly client: unknown
-  add(registry: { kind: string; id: string }, item: unknown): void
-  layout: { open(key: string, session: unknown): void }
-  sessions: { current(): unknown }
-}
-
-function createFakeCtx(current: unknown = undefined): FakeCtx {
-  const adds: RecordedAdd[] = []
-  const opened: Array<{ key: string; session: unknown }> = []
-  return {
-    adds,
-    opened,
-    id: "commandcode",
-    client: {},
-    add: (registry, item) => {
-      adds.push({ registry, item })
-    },
-    layout: {
-      open: (key, session) => {
-        opened.push({ key, session })
-      },
-    },
-    sessions: { current: () => current },
-  }
-}
-
-/** The session's server data slice: one Command Code selection, one catalog. */
-function createData(model: { id: string; providerID: string } | undefined, providerID: string) {
-  const subscriptions: Array<{ type: string; handler: (event: unknown) => void }> = []
-  /** The location refs the panel asks the catalog for (2.3.0 keys the list). */
-  const listCalls: Array<{ directory?: string; workspaceID?: string }> = []
-  return {
-    subscriptions,
-    listCalls,
-    data: {
-      // Answers only the session this store was built for — a store's
-      // `session.get` is keyed by id, and a wrong id has no record.
-      session: {
-        get: (sessionID: string) =>
-          sessionID === "s1" && model !== undefined ? { id: sessionID, model } : undefined,
-      },
-      location: {
-        model: {
-          // The desktop store (2.3.0) lists a catalog per location; without a
-          // ref it has no location to answer for. This fake enforces that so a
-          // no-argument `list()` shows up as an empty panel instead of passing.
-          list: (ref?: { directory?: string; workspaceID?: string }) => {
-            listCalls.push(ref ?? {})
-            return ref === undefined
-              ? undefined
-              : [{ id: "glm-5", providerID, settings: {}, cost: [] }]
-          },
+  const signal = {
+    Connect: (callback: (...args: unknown[]) => void) => {
+      listeners.push(callback)
+      return {
+        Connected: true,
+        Disconnect: () => {
+          const index = listeners.indexOf(callback)
+          if (index !== -1) listeners.splice(index, 1)
         },
-      },
-      on: (type: string, handler: (event: unknown) => void) => {
-        subscriptions.push({ type, handler })
-        return () => {
-          const index = subscriptions.findIndex((entry) => entry.handler === handler)
-          if (index !== -1) subscriptions.splice(index, 1)
-        }
-      },
+      }
     },
+    Once: (callback: (...args: unknown[]) => void) => signal.Connect(callback),
+    Wait: () => new Promise(() => {}),
+    Fire: fire,
+    Version: () => version,
   }
+  return { signal, fire, listenerCount: () => listeners.length }
 }
 
-const SESSION_DIRECTORY = "/tmp/opencode/desktop-test/project"
-
-function createSession(model: { id: string; providerID: string } | undefined, providerID: string) {
-  const { data, subscriptions, listCalls } = createData(model, providerID)
+function createUiStub() {
+  const node = (type: string, props: Record<string, unknown> = {}, children: unknown = []) => ({
+    type,
+    props,
+    children,
+  })
   return {
-    session: {
-      key: `srv\ns1`,
-      id: "s1",
-      tab: "t1",
-      pending: false,
-      directory: SESSION_DIRECTORY,
-      server: { id: "srv", name: "srv", client: {}, data },
-    },
-    subscriptions,
-    listCalls,
+    col: (props: unknown, children?: unknown) => node("col", props as object, children ?? []),
+    row: (props: unknown, children?: unknown) => node("row", props as object, children ?? []),
+    box: (props: unknown, children?: unknown) => node("box", props as object, children ?? []),
+    text: (content: unknown, props?: unknown) => node("text", props as object, content),
+    rich: (items: unknown, props?: unknown) => node("rich", props as object, items),
+    progressBar: (props: unknown) => node("progressBar", props as object, []),
+    iconButton: (props: unknown) => node("iconButton", props as object, []),
   }
 }
 
-function evaluateBundle() {
-  const code = readFileSync(BUNDLE, "utf-8")
-  const required: string[] = []
-  const sandboxRequire = createRequire(pathToFileURL(BUNDLE))
-  const wrappedRequire = (id: string) => {
-    required.push(id)
-    if (id === "@opencode/plugin/gui") return createGuiSdkStub()
-    if (id === "solid-js" || id === "solid-js/web" || id === "solid-js/store") {
-      return createSolidStub()
+function findNodes(root: unknown, type: string): FakeNode[] {
+  const found: FakeNode[] = []
+  const visit = (value: unknown): void => {
+    if (Array.isArray(value)) {
+      value.forEach(visit)
+      return
     }
-    return sandboxRequire(id)
+    if (typeof value !== "object" || value === null) return
+    const candidate = value as FakeNode
+    if (typeof candidate.type === "string") {
+      if (candidate.type === type) found.push(candidate)
+      visit(candidate.children)
+    }
+  }
+  visit(root)
+  return found
+}
+
+/** Every text-ish string rendered in the tree (text nodes and rich segments). */
+function treeTexts(root: unknown): string[] {
+  const out: string[] = []
+  const visit = (value: unknown): void => {
+    if (Array.isArray(value)) {
+      value.forEach(visit)
+      return
+    }
+    if (typeof value !== "object" || value === null) return
+    const candidate = value as FakeNode
+    if (candidate.type === "text") out.push(String(candidate.children))
+    if (candidate.type === "rich" && Array.isArray(candidate.children)) {
+      for (const segment of candidate.children) {
+        if (typeof segment === "object" && segment !== null && "text" in segment) {
+          out.push(String((segment as { text: unknown }).text))
+        } else if (typeof segment === "string" || typeof segment === "number") {
+          out.push(String(segment))
+        }
+      }
+    }
+    visit(candidate.children)
+  }
+  visit(root)
+  return out
+}
+
+interface CmdRecord {
+  id: string
+  modelID: string
+  providerID: string
+  settings?: Record<string, unknown>
+  cost?: unknown[]
+}
+
+function cmdRecord(id: string): CmdRecord {
+  return {
+    id,
+    modelID: id,
+    providerID: "commandcode",
+    settings: {
+      cmd: {
+        tier: "premium",
+        free: false,
+        allowance: { goat: 100, pro: 110 },
+        peakOffPeak: {
+          peak: { input: 0.3, output: 1.2, cacheRead: 0.006, cacheWrite: 0 },
+          offPeak: { input: 0.15, output: 0.6, cacheRead: 0.003, cacheWrite: 0 },
+        },
+        benchmark: { intelligence: 39.5 },
+      },
+    },
+    cost: [{ input: 0.3, output: 1.2, cache: { read: 0.006, write: 0 } }],
+  }
+}
+
+function createSandbox() {
+  const deferred: Array<() => void> = []
+  const spawned: Array<() => void> = []
+  const task = {
+    defer: (fn: () => void) => {
+      deferred.push(fn)
+      return { cancel: () => {} }
+    },
+    spawn: (fn: () => void) => {
+      spawned.push(fn)
+      return { cancel: () => {} }
+    },
+    delay: (_seconds: number, fn: () => void) => {
+      deferred.push(fn)
+      return { cancel: () => {} }
+    },
+    wait: () => Promise.resolve(0),
+    cancel: () => {},
+  }
+
+  const evaluations: Array<{ kind: string; arg?: unknown }> = []
+  const contributions: {
+    panel?: Record<string, unknown>
+    command?: Record<string, unknown>
+    menu?: Record<string, unknown>
+  } = {}
+  const services = {
+    Sessions: undefined as unknown,
+    Models: undefined as unknown,
+    Server: undefined as unknown,
+    Layout: undefined as unknown,
+  }
+  const disposing = fakeSignal()
+  const ctx = {
+    id: "commandcode",
+    half: "window",
+    contract: "1.22",
+    options: {},
+    CreateSignal: () => fakeSignal().signal,
+    GetService: (name: string) => {
+      evaluations.push({ kind: "GetService", arg: name })
+      return services[name as keyof typeof services]
+    },
+    AddPanel: (spec: Record<string, unknown>) => {
+      contributions.panel = spec
+      return { Withdraw: () => {}, Refresh: () => {} }
+    },
+    AddCommand: (spec: Record<string, unknown>) => {
+      contributions.command = spec
+      return { Withdraw: () => {}, Refresh: () => {} }
+    },
+    AddMenuItem: (spec: Record<string, unknown>) => {
+      contributions.menu = spec
+      return { Withdraw: () => {}, Refresh: () => {} }
+    },
+    Disposing: disposing.signal,
+  }
+  return { task, deferred, spawned, contributions, services, disposing, ctx }
+}
+
+/** Loads the built entry the way the desktop host does: CJS with host modules injected. */
+function evaluateBundle(options: { ui?: unknown; task?: unknown } = {}) {
+  const code = readFileSync(ENTRY, "utf-8")
+  const required: string[] = []
+  const pluginStub = {
+    defineWindow: (setup: unknown) => ({ __half: true, setup }),
+    defineApp: (setup: unknown) => ({ __half: true, setup }),
+  }
+  const ui = options.ui ?? createUiStub()
+  const task = options.task ?? createSandbox().task
+  const sandboxRequire = (id: string) => {
+    required.push(id)
+    if (id === "@opencode/plugin") return pluginStub
+    if (id === "@opencode/ui" || id === "@rune/ui") return ui
+    throw new Error(`the bundle required a module the desktop host does not share: ${id}`)
   }
   const mod = { exports: {} as Record<string, unknown> }
-  const evaluate = new Function("require", "module", "exports", code)
-  evaluate(wrappedRequire, mod, mod.exports)
-  return { definition: mod.exports, required, code }
+  const evaluate = new Function("require", "module", "exports", "task", code)
+  evaluate(sandboxRequire, mod, mod.exports, task)
+  return {
+    half: mod.exports as { __half?: boolean; setup?: (ctx: unknown) => void },
+    required,
+    code,
+  }
 }
 
-function added(ctx: FakeCtx, id: string): RecordedAdd | undefined {
-  return ctx.adds.find((entry) => entry.registry.id === id)
+async function flushMicrotasks(): Promise<void> {
+  for (let i = 0; i < 12; i += 1) await Promise.resolve()
 }
 
-/**
- * Resolves a contribution the way the host does: a function item is re-run
- * against the live context (and may withdraw itself by returning undefined); a
- * fixed item is returned as-is.
- */
-function resolveAdded<T>(ctx: FakeCtx, id: string): T | undefined {
-  const entry = added(ctx, id)
-  if (entry === undefined) return undefined
-  const item = entry.item
-  return (typeof item === "function" ? (item as () => T | undefined)() : (item as T)) as
-    T | undefined
+function createSession(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "s1",
+    serverId: "local",
+    directory: "/tmp/opencode/test-project",
+    title: "Test session",
+    providerId: "commandcode",
+    modelId: "glm-5",
+    busy: false,
+    version: 1,
+    ...overrides,
+  }
+}
+
+function createHostHarness() {
+  const sandbox = createSandbox()
+  const sessions = new Map<string, ReturnType<typeof createSession>>()
+  const routed = { value: null as ReturnType<typeof createSession> | null }
+  const sessionsChanged = fakeSignal()
+  const routedChanged = fakeSignal()
+  const modelsChanged = fakeSignal()
+  const eventSignals = new Map<string, ReturnType<typeof fakeSignal>>()
+  const eventCalls: Array<{ prefix: string; options: unknown }> = []
+  const resourceCalls: Array<{
+    path: string
+    version: unknown
+    items: unknown
+    options: unknown
+  }> = []
+  const rpcCalls: Array<{ rpcId: string; method: string; input: unknown; options: unknown }> = []
+  const layoutOpens: unknown[][] = []
+  let resourceJson: unknown = { data: [] }
+  let resourceItems: unknown[] | undefined
+  let rpcAnswer: unknown = { ok: true, json: { output: { result: { state: "no-credential" } } } }
+  const resourceCache = new Map<string, { generation: number; answer: unknown }>()
+  let resourceGeneration = 0
+
+  const Server = {
+    Resource: (path: string, version: unknown, items?: unknown, options?: unknown) => {
+      resourceCalls.push({ path, version, items, options })
+      // Like the real cache: one resource per (path, version, server); its
+      // generation is stable until the version changes.
+      const cacheId = `${path}|${String(version)}|${String(items)}|${JSON.stringify(options ?? null)}`
+      let cached = resourceCache.get(cacheId)
+      if (cached === undefined) {
+        resourceGeneration += 1
+        cached = {
+          generation: resourceGeneration,
+          answer: {
+            status: "ready",
+            json: items === true ? { location: {} } : resourceJson,
+            ...(items === true ? { items: resourceItems } : {}),
+          },
+        }
+        resourceCache.set(cacheId, cached)
+      }
+      return cached.answer
+    },
+    RpcAsync: async (rpcId: string, method: string, input: unknown, options: unknown) => {
+      rpcCalls.push({ rpcId, method, input, options })
+      return rpcAnswer
+    },
+    OnEvent: (prefix: string, options: unknown) => {
+      eventCalls.push({ prefix, options })
+      let entry = eventSignals.get(prefix)
+      if (entry === undefined) {
+        entry = fakeSignal()
+        eventSignals.set(prefix, entry)
+      }
+      return entry.signal
+    },
+  }
+  const Layout = {
+    OpenPanel: (...args: unknown[]) => {
+      layoutOpens.push(args)
+    },
+  }
+  const Sessions = {
+    Get: (sessionId: string) => sessions.get(sessionId) ?? null,
+    Routed: () => routed.value,
+    Changed: sessionsChanged.signal,
+    RoutedChanged: routedChanged.signal,
+  }
+  const Models = { List: () => [], Changed: modelsChanged.signal }
+  sandbox.services.Sessions = Sessions
+  sandbox.services.Models = Models
+  sandbox.services.Server = Server
+  sandbox.services.Layout = Layout
+
+  const { half } = evaluateBundle({ task: sandbox.task })
+  half.setup?.(sandbox.ctx)
+  // The host memoizes per key by version: an unchanged version returns the
+  // cached node without calling build again, so a missing reactive input in
+  // the version key shows up as a stale tree in these tests.
+  const memos = new Map<string, { version: unknown; node: unknown }>()
+  const view = {
+    dark: false,
+    reducedMotion: false,
+    Memo: (key: string, version: unknown, build: () => unknown) => {
+      const cached = memos.get(key)
+      if (cached !== undefined && cached.version === version) return cached.node
+      const node = build()
+      memos.set(key, { version, node })
+      return node
+    },
+    Handler: (callback: unknown) => callback,
+  }
+  const props = {
+    sessionId: "s1",
+    directory: "/tmp/opencode/test-project",
+    active: true,
+    placement: "side" as const,
+    width: 360,
+    height: 800,
+  }
+  return {
+    sandbox,
+    sessions,
+    routed,
+    Server,
+    Layout,
+    eventSignals,
+    eventCalls,
+    resourceCalls,
+    rpcCalls,
+    layoutOpens,
+    view,
+    props,
+    setResourceAnswer: (value: unknown) => {
+      resourceJson = value
+      resourceItems = undefined
+    },
+    setCatalogItems: (items: unknown[]) => {
+      resourceItems = items
+    },
+    setRpcAnswer: (value: unknown) => {
+      rpcAnswer = value
+    },
+    modelsChanged,
+    sessionsChanged,
+    routedChanged,
+    panel: sandbox.contributions.panel as Record<string, unknown>,
+    command: sandbox.contributions.command as Record<string, unknown>,
+    menu: sandbox.contributions.menu as Record<string, unknown>,
+  }
 }
 
 run([
   [
-    "dist/gui-experimental.cjs exists (npm run build:gui produces it)",
+    "dist/gui/plugin.toml exists with the host manifest fields (npm run build:gui produces it)",
     () => {
-      assert(existsSync(BUNDLE), `missing ${BUNDLE} — run npm run build:gui first`)
+      assert(existsSync(MANIFEST), `missing ${MANIFEST} — run npm run build:gui first`)
+      assert(existsSync(ENTRY), `missing ${ENTRY} — run npm run build:gui first`)
+      const toml = readFileSync(MANIFEST, "utf-8")
+      assertEqual(readManifestValue(toml, "id"), "commandcode")
+      assertEqual(readManifestValue(toml, "version"), pkg.version)
+      // The panel code uses 1.22-only API (ui.progressBar, OnEvent allServers,
+      // ProgressBar label, panel launcher/mobile), so pin the contract.
+      assertEqual(readManifestValue(toml, "contract"), "1.22")
+      assertEqual(readManifestValue(toml, "entry"), "init.js")
+      assertEqual(
+        /^capabilities = \["server-rpc"\]$/m.test(toml),
+        true,
+        "manifest requests exactly the server-rpc capability (Server.RpcAsync)",
+      )
+      const size = statSync(ENTRY).size
+      assert(size > 0 && size < 2 * 1024 * 1024, `init.js must stay under 2 MiB (is ${size})`)
     },
   ],
   [
-    "rows: every shared row kind maps to its DOM view",
+    "rows: every shared row kind maps to its view record",
     async () => {
       const { guiRowView } = await import("../src/rates-usage/gui/rows.js")
       assertEqual(guiRowView(["", ""]), { kind: "gap", label: "", detail: "" })
@@ -230,22 +447,13 @@ run([
         detail: "42%",
         tone: "warning",
       })
-      assertEqual(guiRowView(["█████░░░", "42%", "bar"]), {
-        kind: "bar",
-        label: "█████░░░",
-        detail: "42%",
-        tone: "success",
-      })
     },
   ],
   [
     "rows: the desktop composition mirrors the TUI gate and fallback",
     async () => {
       const { guiPanelRows } = await import("../src/rates-usage/gui/rows.js")
-      // A non-Command Code selection renders nothing — the visibility gate.
       assertEqual(guiPanelRows(undefined, undefined).length, 0)
-      // A Command Code model the catalog cannot resolve still renders the full
-      // all-N/A set: every segment heading is present.
       const empty = guiPanelRows({}, undefined)
       assert(empty.length > 0, "an unresolvable Command Code model must render all-N/A rows")
       for (const heading of ["Allowance", "Rates", "Other Information"]) {
@@ -254,239 +462,575 @@ run([
           `the all-N/A set must carry the ${heading} heading`,
         )
       }
-      // A session record the store lacks is the same as no selection.
-      const catalogMissing = guiPanelRows({ settings: {}, cost: undefined }, undefined)
-      assert(catalogMissing.length > 0, "a payload without cost must still render")
     },
   ],
   [
-    "bundle: default export is a Plugin.define module with only a setup",
-    () => {
-      const { definition } = evaluateBundle()
-      const def = definition as { setup?: unknown; id?: unknown; tui?: unknown }
-      assert(typeof def === "object" && def !== null, "the bundle must export an object")
-      assert(typeof def.setup === "function", "the GUI module needs setup(ctx)")
-      // The GUI module declares no id (the host assigns the server plugin's)
-      // and carries no other host's halves.
-      assertEqual(def.id, undefined)
-      assertEqual(def.tui, undefined)
-    },
-  ],
-  [
-    "bundle: requires only modules the desktop host shares",
-    () => {
-      const { required, code } = evaluateBundle()
-      assert(
-        required.length > 0,
-        "the bundle must require the SDK module (tokens are identity-checked)",
-      )
-      const foreign = required.filter((id) => !DESKTOP_SHARED_MODULES.includes(id as never))
-      assertEqual(
-        foreign,
-        [],
-        `the bundle requires modules the host does not share: ${foreign.join(", ")}` +
-          " — the host's evaluatePluginBundle fails the whole GUI for those",
-      )
-      // No dynamic escape hatches either: no bare `require(` of computed text
-      // beyond the recorded ones, and no node builtins.
-      assert(!/require\s*\(\s*(?!["'])/.test(code), "the bundle must not compute require targets")
-      assert(
-        !/\bprocess\s*\.\s*(env|version|platform)/.test(code),
-        "the bundle must not read process.* — windows have no Node globals",
-      )
-    },
-  ],
-  [
-    "bundle: setup contributes style, panel, command and menu item",
-    () => {
-      const { definition } = evaluateBundle()
-      const { session } = createSession({ id: "glm-5", providerID: "commandcode" }, "commandcode")
-      const ctx = createFakeCtx(session)
-      ;(definition as { setup: (ctx: unknown) => void }).setup(ctx)
-      assertEqual(ctx.adds.length, 4, "setup contributes exactly four items")
-      assert(added(ctx, "gui.style") !== undefined, "the stylesheet must be contributed")
-      assert(added(ctx, "gui.panel") !== undefined, "the side panel must be contributed")
-      assert(added(ctx, "gui.command") !== undefined, "the palette command must be contributed")
-      assert(added(ctx, "gui.menu-item") !== undefined, "the + menu item must be contributed")
-      const css = added(ctx, "gui.style")?.item as string
-      assert(
-        typeof css === "string" && css.includes('[data-component="commandcode-rates-usage"]'),
-        "the stylesheet must scope itself to the panel's data-component",
-      )
-    },
-  ],
-  [
-    "bundle: the panel lists one stable tab, gated to Command Code",
-    () => {
-      const { definition } = evaluateBundle()
-      const cmd = createSession({ id: "glm-5", providerID: "commandcode" }, "commandcode")
-      const other = createSession({ id: "gpt-x", providerID: "openai" }, "openai")
-      const ctx = createFakeCtx()
-      ;(definition as { setup: (ctx: unknown) => void }).setup(ctx)
-      const panel = added(ctx, "gui.panel")?.item as {
-        id: string
-        region: string
-        list: (input: unknown) => unknown[]
-        render: unknown
-      }
-      assertEqual(panel.id, "rates-usage")
-      assertEqual(panel.region, "side")
-      assert(typeof panel.render === "function")
-      const listed = panel.list({ session: cmd.session, screen: {}, open: [] }) as Array<{
-        id: string
-        title: string
-      }>
-      assertEqual(listed.length, 1, "a Command Code selection lists the tab")
-      assertEqual(listed[0]?.id, "rates-usage")
-      assertEqual(listed[0]?.title, "Command Code")
-      // The desktop store keys its model catalog by location (2.3.0's
-      // `list(ref)` returns undefined without one), so the panel must ask for
-      // the routed session's location rather than the store's default.
-      assertEqual(
-        cmd.listCalls[0]?.directory,
-        SESSION_DIRECTORY,
-        "the panel must pass the session's location to the model catalog",
-      )
-      // Same object on every listing — the host re-renders the label on a new one.
-      assertEqual(
-        panel.list({ session: cmd.session, screen: {}, open: [] })[0],
-        listed[0],
-        "list must return the same tab object while unchanged",
-      )
-      // Even with the catalog missing, a Command Code selection still lists
-      // (the panel renders all-N/A); another provider's selection lists none.
-      assertEqual(
-        panel.list({ session: other.session, screen: {}, open: [] }).length,
-        0,
-        "a non-Command Code selection must not list the tab",
-      )
-    },
-  ],
-  [
-    "bundle: command and menu item open the same layout key",
-    () => {
-      const { definition } = evaluateBundle()
-      const { session } = createSession({ id: "glm-5", providerID: "commandcode" }, "commandcode")
-      const ctx = createFakeCtx(session)
-      ;(definition as { setup: (ctx: unknown) => void }).setup(ctx)
-      const command = resolveAdded<{
-        id: string
-        title: string
-        slash?: unknown
-        run: () => void
-      }>(ctx, "gui.command")
-      if (command === undefined)
-        throw new Error("the command must be contributed for a CMD session")
-      assertEqual(command.id, "rates-usage")
-      assertEqual(command.slash, undefined, "the GUI command must not offer a slash command")
-      command.run()
-      assertEqual(ctx.opened.length, 1)
-      assertEqual(ctx.opened[0]?.key, "commandcode:rates-usage")
-      assertEqual(ctx.opened[0]?.session, session)
-      const item = resolveAdded<{
-        menu: string
-        id: string
-        title: string
-        keybind: string
-        run: () => void
-      }>(ctx, "gui.menu-item")
-      if (item === undefined) throw new Error("the menu item must be contributed for a CMD session")
-      assertEqual(item.menu, "session.panel")
-      assertEqual(item.id, "rates-usage")
-      assertEqual(item.title, "Command Code")
-      assertEqual(item.keybind, "commandcode.rates-usage")
-      item.run()
-      assertEqual(ctx.opened.length, 2)
-      assertEqual(ctx.opened[1]?.key, "commandcode:rates-usage")
-    },
-  ],
-  [
-    "bundle: launchers are withdrawn outside Command Code sessions",
-    () => {
-      const { definition } = evaluateBundle()
-      const cmd = createSession({ id: "glm-5", providerID: "commandcode" }, "commandcode")
-      const other = createSession({ id: "gpt-x", providerID: "openai" }, "openai")
-      const setup = (current: unknown) => {
-        const ctx = createFakeCtx(current)
-        ;(definition as { setup: (ctx: unknown) => void }).setup(ctx)
-        return ctx
-      }
-
-      // The contributions are reactive: their item is a function, so the host
-      // can re-run them when the routed session or its selected model changes.
-      const cmdCtx = setup(cmd.session)
-      assert(
-        typeof added(cmdCtx, "gui.command")?.item === "function",
-        "the command must be a reactive contribution",
-      )
-      assert(
-        typeof added(cmdCtx, "gui.menu-item")?.item === "function",
-        "the + menu item must be a reactive contribution",
-      )
-      assert(resolveAdded(cmdCtx, "gui.command") !== undefined, "CMD session: command exists")
-      assert(resolveAdded(cmdCtx, "gui.menu-item") !== undefined, "CMD session: menu item exists")
-
-      // Another provider's routed session withdraws both launchers, exactly as
-      // the panel gate keeps its tab out of the strip.
-      const otherCtx = setup(other.session)
-      assertEqual(resolveAdded(otherCtx, "gui.command"), undefined)
-      assertEqual(resolveAdded(otherCtx, "gui.menu-item"), undefined)
-
-      // Home and a draft have no routed session; neither launcher applies.
-      const homeCtx = setup(undefined)
-      assertEqual(resolveAdded(homeCtx, "gui.command"), undefined)
-      assertEqual(resolveAdded(homeCtx, "gui.menu-item"), undefined)
-    },
-  ],
-  [
-    "idle: subscribeGuiIdle wakes only the watched session's turns, and tears down",
+    "panel-model: gate and catalog lookup map the 2.6 session + /api/model shape",
     async () => {
-      // The executable counterpart of the bundle-text pin below: the helper
-      // panel.tsx runs inside `createKeyed` is tested here directly — both
-      // turn events subscribed, other sessions' events ignored, and the
-      // returned teardown unsubscribes both.
-      const { subscribeGuiIdle } = await import("../src/rates-usage/gui/idle.js")
-      const { data, subscriptions } = createData(undefined, "commandcode")
-      let notifications = 0
-      const unsubscribe = subscribeGuiIdle(data, "s1", () => {
-        notifications += 1
-      })
-      const types = subscriptions.map((entry) => entry.type)
-      assert(
-        types.includes("session.idle") && types.includes("session.execution.succeeded"),
-        `both turn events must be subscribed, got: ${types.join(", ")}`,
+      const { isCommandCodeSession, modelFromCatalog, catalogCandidates, catalogItemCandidates } =
+        await import("../src/rates-usage/gui/panel-model.js")
+      assert(isCommandCodeSession({ providerId: "commandcode", modelId: "glm-5" }))
+      assert(!isCommandCodeSession({ providerId: "openai", modelId: "gpt-x" }))
+      assert(!isCommandCodeSession(null))
+
+      const catalog = { data: [cmdRecord("glm-5"), { id: "other", providerID: "openai" }] }
+      const model = modelFromCatalog(
+        { json: catalog },
+        { providerId: "commandcode", modelId: "glm-5" },
       )
-      // Another session's turn must not wake this panel.
-      for (const entry of subscriptions) entry.handler({ data: { sessionID: "other" } })
-      assertEqual(notifications, 0, "another session's events must not notify")
-      // This session's turn, on either event, wakes it once per event.
-      for (const entry of subscriptions) entry.handler({ data: { sessionID: "s1" } })
-      assertEqual(notifications, 2, "each watched-session turn event must notify once")
-      // The teardown withdraws both handlers.
-      unsubscribe()
-      for (const entry of subscriptions) entry.handler({ data: { sessionID: "s1" } })
-      assertEqual(notifications, 2, "the teardown must stop every notification")
+      assert(model !== undefined, "a Command Code model resolves")
+      assert(
+        typeof (model?.settings?.["cmd"] as Record<string, unknown> | undefined)?.["tier"] ===
+          "string",
+        "the resolved model carries the settings.cmd enrichment payload",
+      )
+      assertEqual(model?.cost?.length, 1, "the resolved model carries its cost tiers")
+      // A record whose wire `id` differs from its upstream `modelID` resolves
+      // by `id`: the session's model id and the resource item's id are that id.
+      const differing = { ...cmdRecord("glm-5"), modelID: "upstream/glm-5" }
+      const viaDiffering = modelFromCatalog(
+        { json: { data: [differing] } },
+        { providerId: "commandcode", modelId: "glm-5" },
+      )
+      assert(
+        viaDiffering !== undefined && viaDiffering.cost?.length === 1,
+        "a record whose id and modelID differ resolves by id",
+      )
+
+      // The `items: true` resource read: the host splits per-model JSON strings,
+      // so only the selected model's record is parsed (a same-id record from
+      // another provider is filtered by the shared gate).
+      const decoy = { ...cmdRecord("glm-5"), providerID: "openai" }
+      const items = [
+        { id: "other", text: "{}" },
+        { id: "glm-5", text: JSON.stringify(decoy) },
+        { id: "glm-5", text: JSON.stringify(cmdRecord("glm-5")) },
+        { id: "glm-5", text: "not json" },
+      ]
+      const viaItems = modelFromCatalog({ items }, { providerId: "commandcode", modelId: "glm-5" })
+      assert(
+        viaItems !== undefined && viaItems.cost?.length === 1,
+        "the items read resolves the Command Code record",
+      )
+      assertEqual(
+        catalogItemCandidates(items, "glm-5")?.map((candidate) => candidate.providerID),
+        ["openai", "commandcode"],
+      )
+
+      // A Command Code selection the catalog does not list falls back to the
+      // empty record (all-N/A rows), never undefined; another provider is undefined.
+      assertEqual(
+        modelFromCatalog({ json: catalog }, { providerId: "commandcode", modelId: "x" }),
+        {},
+      )
+      assertEqual(modelFromCatalog({ items }, { providerId: "commandcode", modelId: "x" }), {})
+      assertEqual(
+        modelFromCatalog({ json: catalog }, { providerId: "openai", modelId: "gpt-x" }),
+        undefined,
+      )
+      assertEqual(modelFromCatalog(undefined, { providerId: "commandcode", modelId: "glm-5" }), {})
+      assertEqual(
+        modelFromCatalog(
+          { json: { data: "nope" } },
+          { providerId: "commandcode", modelId: "glm-5" },
+        ),
+        {},
+      )
+      assertEqual(
+        modelFromCatalog(
+          { json: {}, items: undefined },
+          { providerId: "commandcode", modelId: "glm-5" },
+        ),
+        {},
+      )
+      const candidates = catalogCandidates({
+        data: [null, { providerID: "commandcode" }, { id: "a", providerID: "p" }],
+      })
+      assertEqual(candidates?.length, 1)
+      assertEqual(candidates?.[0]?.id, "a")
     },
   ],
   [
-    "bundle: the panel subscribes to the session's turn events through createKeyed",
-    () => {
-      // The list/render path never runs in this sandbox, so this pins the
-      // WIRING one level below behavior: the bundle must drive the completed
-      // turn from the data store's events, keyed per data object, through the
-      // subscribeGuiIdle helper the test above exercises directly — the
-      // desktop counterpart of subscribeV2Idle in the TUI half.
-      const { code } = evaluateBundle()
-      for (const needle of [
-        `data.on("session.idle"`,
-        `data.on("session.execution.succeeded"`,
-        "turnCompleted()",
-      ]) {
-        assert(code.includes(needle), `the bundle must contain ${needle}`)
+    "rpc: createDesktopUsageLoader calls Server.RpcAsync and parses the wrapped output",
+    async () => {
+      const { createDesktopUsageLoader } = await import("../src/rates-usage/gui/rpc.js")
+      const calls: unknown[] = []
+      const server = {
+        RpcAsync: async (...args: unknown[]) => {
+          calls.push(args)
+          return {
+            ok: true,
+            json: {
+              output: {
+                result: {
+                  state: "usage",
+                  snapshot: { plan: "pro", fiveHour: { used: 1.5, cap: 3 } },
+                },
+              },
+            },
+          }
+        },
       }
-      // A call either way the bundler emits it: a bare `createKeyed(` or the
-      // CommonJS interop form `(0, <ns>.createKeyed)(` (vite 8 / rolldown).
-      assert(/createKeyed\)?\(/.test(code), "the bundle must call createKeyed")
+      const load = createDesktopUsageLoader(server, { server: "local" })
+      const outcome = await load({
+        scope: { orgId: "org-1" },
+        previous: { plan: "go" },
+        signal: new AbortController().signal,
+        now: Date.now(),
+      })
+      assertEqual(outcome.result.state, "usage")
+      assertEqual(
+        outcome.result.state === "usage" ? outcome.result.snapshot.plan : undefined,
+        "pro",
+      )
+      assertEqual(calls.length, 1)
+      const [rpcId, method, input, options] = calls[0] as [string, string, unknown, unknown]
+      assertEqual(rpcId, "commandcode")
+      assertEqual(method, "usage")
+      assertEqual(input, { scope: { orgId: "org-1" }, previous: { plan: "go" } })
+      assertEqual(options, { server: "local", timeout: 60 })
+
+      // Transport failure, non-ok answer and a thrown call all degrade to
+      // `unavailable` — never to a guessed account.
+      const failing = createDesktopUsageLoader({
+        RpcAsync: async () => ({ ok: false, json: undefined }),
+      })
+      const request = { signal: new AbortController().signal, now: Date.now() }
+      assertEqual((await failing(request)).result, { state: "unavailable" })
+      const throwing = createDesktopUsageLoader({
+        RpcAsync: async () => {
+          throw new Error("offline")
+        },
+      })
+      assertEqual((await throwing(request)).result, { state: "unavailable" })
+      const empty = createDesktopUsageLoader({ RpcAsync: async () => null })
+      assertEqual((await empty(request)).result, { state: "unavailable" })
+    },
+  ],
+  [
+    "idle: subscribeSessionTurns extracts the session id from both events and disconnects both",
+    async () => {
+      const { subscribeSessionTurns } = await import("../src/rates-usage/gui/idle.js")
+      const signals = new Map<string, ReturnType<typeof fakeSignal>>()
+      const server = {
+        OnEvent: (prefix: string) => {
+          let entry = signals.get(prefix)
+          if (entry === undefined) {
+            entry = fakeSignal()
+            signals.set(prefix, entry)
+          }
+          return entry.signal
+        },
+      }
+      const seen: Array<{ sessionId: string; serverId: string | undefined }> = []
+      const unsubscribe = subscribeSessionTurns(server, (sessionId, serverId) => {
+        seen.push({ sessionId, serverId })
+      })
+      const idle = signals.get("session.idle")
+      const succeeded = signals.get("session.execution.succeeded")
+      assert(idle !== undefined && succeeded !== undefined, "both turn events are subscribed")
+      // Payloads without a sessionID (malformed / other event shapes) drop.
+      idle.fire({ data: {}, serverId: "local" })
+      idle.fire({ data: { sessionID: "s1" }, serverId: "remote" })
+      succeeded.fire({ data: { sessionID: "s2" }, serverId: "local" })
+      succeeded.fire({ serverId: "local" })
+      assertEqual(seen, [
+        { sessionId: "s1", serverId: "remote" },
+        { sessionId: "s2", serverId: "local" },
+      ])
+      unsubscribe()
+      assertEqual(idle.listenerCount(), 0)
+      assertEqual(succeeded.listenerCount(), 0)
+    },
+  ],
+  [
+    "render: rows map onto ui nodes (headings, labels, native usage bars)",
+    async () => {
+      const { renderPanelColumn } = await import("../src/rates-usage/gui/render.js")
+      const ui = createUiStub()
+      let refreshed = 0
+      const views = [
+        { kind: "heading", label: "Usage", detail: "" },
+        { kind: "gap", label: "", detail: "" },
+        { kind: "value", label: "5-hour", detail: "" },
+        { kind: "strong", label: "Deals unavailable", detail: "" },
+        { kind: "row", label: "Tier", detail: "Premium" },
+        { kind: "bar", label: "████", detail: " 36%", tone: "warning" },
+        { kind: "bar", label: "████", detail: "90%", tone: "error" },
+      ] as const
+      const tree = renderPanelColumn(ui, [...views], {
+        title: "Command Code",
+        refreshLabel: "Refresh Command Code usage",
+        onRefresh: () => {
+          refreshed += 1
+        },
+      })
+      const root = tree as unknown as FakeNode
+      assertEqual(root.type, "col")
+      assertEqual(root.props["scrollY"], true)
+      const texts = treeTexts(tree)
+      assert(texts.includes("Command Code"), "the header title renders")
+      assert(texts.includes("Usage"), "the heading renders")
+      assert(texts.includes("Tier") && texts.includes("Premium"), "label/value rows render")
+      assert(texts.includes("5-hour"), "value lines render")
+      const rich = findNodes(tree, "rich")
+      assertEqual(rich.length, 1)
+      assertEqual((rich[0]?.props as Record<string, unknown>)["color"], "text-strong")
+      assertEqual(rich[0]?.children, [{ text: "Usage", weight: "semibold", underline: true }])
+      const bars = findNodes(tree, "progressBar")
+      assertEqual(bars.length, 2)
+      assertEqual((bars[0]?.props as Record<string, unknown>)["value"], 36)
+      assertEqual((bars[0]?.props as Record<string, unknown>)["tone"], "warning")
+      assertEqual((bars[1]?.props as Record<string, unknown>)["tone"], "danger")
+      const buttons = findNodes(tree, "iconButton")
+      assertEqual(buttons.length, 1)
+      assertEqual((buttons[0]?.props as Record<string, unknown>)["icon"], "refresh")
+      ;(buttons[0]?.props as { onPress: () => void }).onPress()
+      assertEqual(refreshed, 1, "the refresh button wires its handler")
+    },
+  ],
+  [
+    "bundle: exports a window half whose require set is exactly the host modules",
+    () => {
+      const { half, required, code } = evaluateBundle()
+      assertEqual(half.__half, true, "module.exports is the PluginHalf defineWindow returned")
+      assert(typeof half.setup === "function", "the window half carries its setup")
+      assertEqual(
+        [...new Set(required)].sort(),
+        ["@opencode/plugin", "@opencode/ui"],
+        "the bundle requires exactly the host modules its code imports",
+      )
+      assert(!/require\s*\(\s*(?!["'])/.test(code), "the bundle must not compute require targets")
+      // Scan without comments: identifier bans are about runtime behavior, and
+      // source comments legitimately mention e.g. Intl or fetch.
+      const bare = code.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/[^\n]*/g, "$1")
+      for (const banned of [
+        "process.",
+        "new Function",
+        "eval(",
+        "Symbol(",
+        "Proxy(",
+        "Intl",
+        "toLocaleString(",
+        "structuredClone",
+        "globalThis",
+        "Buffer",
+        "TextEncoder",
+        "fetch(",
+      ]) {
+        assert(!bare.includes(banned), `the bundle must not use ${banned}`)
+      }
+    },
+  ],
+  [
+    "bundle: setup contributes the panel and command, with the panel launcher as the one + menu entry",
+    () => {
+      const host = createHostHarness()
+      assertEqual(host.sandbox.contributions.panel !== undefined, true)
+      assertEqual(host.sandbox.contributions.command !== undefined, true)
+      // The Panel's built-in launcher already lists it in the + menu and the
+      // New tab view; a separate `session.panel` MenuItem would show a second
+      // "Command Code" row there (the duplicate-tab bug).
+      assertEqual(
+        host.sandbox.contributions.menu,
+        undefined,
+        "no MenuItem may be contributed beside the panel's own launcher",
+      )
+      assertEqual(host.panel["id"], "rates-usage")
+      assertEqual(host.panel["title"], "Command Code")
+      assertEqual(host.panel["icon"], "status")
+      assertEqual(host.panel["width"], 360)
+      assertEqual(host.panel["launcher"], true)
+      assert(
+        typeof host.panel["description"] === "string" && host.panel["description"] !== "",
+        "the launcher card carries its description",
+      )
+      const mobile = host.panel["mobile"] as Record<string, unknown> | undefined
+      assert(mobile !== undefined, "narrow windows get a switcher entry too")
+      assertEqual(mobile["title"], "Command Code")
+      assertEqual(mobile["order"], 40)
+      assertEqual(mobile["kind"], "menu")
+      assertEqual(mobile["icon"], "status")
+      assert(typeof host.panel["enabled"] === "function")
+      assert(typeof host.panel["render"] === "function")
+      assert(typeof host.panel["onClose"] === "function")
+      assertEqual(host.command["id"], "rates-usage")
+      assertEqual(host.command["title"], "Show Command Code rates and usage")
+      assertEqual(host.command["group"], "Command Code")
+      assertEqual(host.command["section"], "session")
+      assertEqual(host.command["slash"], undefined, "no slash command in the desktop composer")
+      assert(typeof host.command["enabled"] === "function")
+    },
+  ],
+  [
+    "bundle: panel and command are gated to Command Code sessions",
+    () => {
+      const host = createHostHarness()
+      host.sessions.set("s1", createSession())
+      host.sessions.set("s2", createSession({ id: "s2", providerId: "openai", modelId: "gpt-x" }))
+      const panelEnabled = host.panel["enabled"] as (sessionId: string) => boolean
+      assertEqual(panelEnabled("s1"), true)
+      assertEqual(panelEnabled("s2"), false)
+      assertEqual(panelEnabled("missing"), false)
+
+      const commandEnabled = host.command["enabled"] as () => boolean
+      const commandRun = host.command["run"] as () => void
+      host.routed.value = host.sessions.get("s1") ?? null
+      assertEqual(commandEnabled(), true)
+      commandRun()
+      assertEqual(host.layoutOpens.length, 1)
+      assertEqual(host.layoutOpens[0], ["rates-usage"])
+      host.routed.value = host.sessions.get("s2") ?? null
+      assertEqual(commandEnabled(), false)
+      host.routed.value = null
+      assertEqual(commandEnabled(), false)
+    },
+  ],
+  [
+    "bundle: renders the shared segments from /api/model and the live usage RPC",
+    async () => {
+      const host = createHostHarness()
+      host.sessions.set("s1", createSession())
+      host.setCatalogItems([{ id: "glm-5", text: JSON.stringify(cmdRecord("glm-5")) }])
+      const now = Date.now()
+      host.setRpcAnswer({
+        ok: true,
+        json: {
+          output: {
+            result: {
+              state: "usage",
+              snapshot: {
+                plan: "pro",
+                fiveHour: { used: 1.5, cap: 3, resetAt: now + 3_600_000 },
+              },
+            },
+          },
+        },
+      })
+      const render = host.panel["render"] as (view: unknown, props: unknown) => unknown
+      const tree = render(host.view, host.props)
+      assert(tree !== null && tree !== undefined, "a Command Code session renders the panel")
+      assertEqual(host.resourceCalls.length, 1)
+      assertEqual(host.resourceCalls[0]?.path, "/api/model")
+      assertEqual(host.resourceCalls[0]?.items, true)
+      assertEqual(host.resourceCalls[0]?.options, { server: "local" })
+
+      const firstTexts = treeTexts(tree)
+      assert(firstTexts.includes("Command Code"), "header renders")
+      assert(firstTexts.includes("Tier") && firstTexts.includes("Premium"), "model rows render")
+      assert(firstTexts.includes("GOAT") && firstTexts.includes("$100/mo"), "allowance renders")
+      assert(firstTexts.includes("Peak Windows") || firstTexts.includes("Peak"), "rates render")
+      assert(firstTexts.includes("Intelligence") && firstTexts.includes("39.5"), "info renders")
+      assertEqual(
+        render(host.view, host.props),
+        tree,
+        "an unchanged frame reuses the memoized tree (no rebuild)",
+      )
+
+      // The usage controller starts off the render call via task.defer; once
+      // flushed, the RPC chain lands and the Usage segment renders.
+      assertEqual(host.rpcCalls.length, 0, "no RPC runs during the render call itself")
+      assert(host.sandbox.deferred.length > 0, "the mount chain is deferred off render")
+      host.sandbox.deferred.splice(0).forEach((fn) => fn())
+      await flushMicrotasks()
+      assertEqual(host.rpcCalls.length, 1)
+      assertEqual(host.rpcCalls[0], {
+        rpcId: "commandcode",
+        method: "usage",
+        input: {},
+        options: { server: "local", timeout: 60 },
+      })
+
+      const updated = render(host.view, host.props)
+      assert(updated !== tree, "the usage landing bumps the redraw signal and invalidates the memo")
+      const texts = treeTexts(updated)
+      assert(texts.includes("Usage"), "the Usage heading renders once usage lands")
+      assert(texts.includes("5-hour"), "the meter label renders")
+      const bars = findNodes(updated, "progressBar")
+      assert(bars.length >= 1, "the usage meter renders as a progress bar")
+      assertEqual((bars[0]?.props as Record<string, unknown>)["value"], 50)
+      assertEqual((bars[0]?.props as Record<string, unknown>)["tone"], "warning")
+
+      // The refresh button forces another chain through task.spawn.
+      const buttons = findNodes(updated, "iconButton")
+      assert(buttons.length >= 1)
+      ;(buttons[0]?.props as { onPress: () => void }).onPress()
+      const spawned = host.sandbox.spawned.splice(0)
+      assertEqual(spawned.length, 1, "refresh runs through task.spawn")
+      spawned.forEach((fn) => fn())
+      await flushMicrotasks()
+      assertEqual(host.rpcCalls.length, 2, "refresh triggers another usage chain")
+
+      // A non-Command Code session renders nothing.
+      host.sessions.set("s2", createSession({ id: "s2", providerId: "openai" }))
+      assertEqual(
+        render(host.view, { ...host.props, sessionId: "s2" }),
+        null,
+        "a non-Command Code session renders no panel",
+      )
+
+      // Turn events are subscribed on both server event types for all servers.
+      const prefixes = host.eventCalls.map((call) => call.prefix).sort()
+      assertEqual(prefixes, ["session.execution.succeeded", "session.idle"])
+      for (const call of host.eventCalls) {
+        assertEqual(call.options, { allServers: true })
+      }
+      // Firing a turn event for the watched session schedules the throttled
+      // refresh path without throwing, and disposal unmounts the controller.
+      host.eventSignals.get("session.idle")?.fire({
+        data: { sessionID: "s1" },
+        serverId: "local",
+      })
+      host.sandbox.disposing.fire("window-close")
+    },
+  ],
+  [
+    "bundle: a model-catalog change refetches and redraws the panel",
+    async () => {
+      const host = createHostHarness()
+      host.sessions.set("s1", createSession())
+      host.setCatalogItems([{ id: "glm-5", text: JSON.stringify(cmdRecord("glm-5")) }])
+      const render = host.panel["render"] as (view: unknown, props: unknown) => unknown
+      const firstTree = render(host.view, host.props)
+      assertEqual(host.resourceCalls[0]?.version, 0)
+      assert(treeTexts(firstTree).includes("Premium"))
+      // First render mounted the usage controller; flush it so its landing
+      // signal is consumed before the catalog change is measured.
+      host.sandbox.deferred.splice(0).forEach((fn) => fn())
+      await flushMicrotasks()
+      // A refreshed catalog (same model id, new tier) must rebuild the frame
+      // through the new resource generation / redraw signal.
+      const updated = cmdRecord("glm-5")
+      host.setCatalogItems([
+        {
+          id: "glm-5",
+          text: JSON.stringify({
+            ...updated,
+            settings: {
+              cmd: {
+                ...(updated.settings?.["cmd"] as Record<string, unknown>),
+                tier: "opensource",
+                free: true,
+              },
+            },
+          }),
+        },
+      ])
+      host.modelsChanged.fire()
+      const tree = render(host.view, host.props)
+      assertEqual(host.resourceCalls.length, 2)
+      assertEqual(host.resourceCalls[1]?.version, 1)
+      assert(tree !== firstTree, "the catalog change invalidates the memoized frame")
+      const texts = treeTexts(tree)
+      assert(texts.includes("Open Source") && texts.includes("FREE"), "the refreshed rows render")
+      assert(!texts.includes("Premium"), "the stale tier is gone")
+      host.sandbox.disposing.fire("window-close")
+    },
+  ],
+  [
+    "bundle: switching to another Command Code model in the session invalidates the memo",
+    () => {
+      const host = createHostHarness()
+      host.sessions.set("s1", createSession())
+      const other = cmdRecord("glm-6")
+      host.setCatalogItems([
+        { id: "glm-5", text: JSON.stringify(cmdRecord("glm-5")) },
+        {
+          id: "glm-6",
+          text: JSON.stringify({
+            ...other,
+            settings: {
+              cmd: {
+                ...(other.settings?.["cmd"] as Record<string, unknown>),
+                tier: "opensource",
+                free: true,
+              },
+            },
+          }),
+        },
+      ])
+      const render = host.panel["render"] as (view: unknown, props: unknown) => unknown
+      const first = render(host.view, host.props)
+      assert(treeTexts(first).includes("Premium"))
+      // Mid-session model switch: the session record gets a new version and
+      // modelId; the resource and redraw versions are unchanged.
+      host.sessions.set("s1", createSession({ version: 2, modelId: "glm-6" }))
+      const next = render(host.view, host.props)
+      assert(next !== first, "a session version/model change invalidates the memoized frame")
+      const texts = treeTexts(next)
+      assert(texts.includes("Open Source") && texts.includes("FREE"), "the new model's rows render")
+      assert(!texts.includes("Premium"), "the previous model's rows are gone")
+      // The deferred mount never ran, so no timer needs clearing; dispose anyway.
+      host.sandbox.disposing.fire("window-close")
+    },
+  ],
+  [
+    "bundle: closing or switching away from the panel releases its controller; reopening seeds from cache",
+    async () => {
+      const realSetTimeout = globalThis.setTimeout
+      const realClearTimeout = globalThis.clearTimeout
+      const activeTimers = new Map<unknown, number>()
+      const patchedSetTimeout = ((
+        callback: (...args: unknown[]) => void,
+        ms?: number,
+        ...args: unknown[]
+      ) => {
+        // A guard timer that never fires during the test; cleared in finally.
+        const handle = realSetTimeout(callback, 1_000_000_000, ...args)
+        activeTimers.set(handle, ms ?? 0)
+        return handle
+      }) as typeof setTimeout
+      const patchedClearTimeout = ((handle?: unknown) => {
+        if (handle !== undefined) activeTimers.delete(handle)
+        realClearTimeout(handle as ReturnType<typeof setTimeout>)
+      }) as typeof clearTimeout
+      globalThis.setTimeout = patchedSetTimeout
+      globalThis.clearTimeout = patchedClearTimeout
+      try {
+        const host = createHostHarness()
+        host.sessions.set("s1", createSession())
+        host.setCatalogItems([{ id: "glm-5", text: JSON.stringify(cmdRecord("glm-5")) }])
+        host.setRpcAnswer({ ok: true, json: { output: { result: { state: "no-credential" } } } })
+        const render = host.panel["render"] as (view: unknown, props: unknown) => unknown
+        const onClose = host.panel["onClose"] as (props: unknown) => void
+
+        const first = render(host.view, host.props)
+        assert(treeTexts(first).includes("Tier"))
+        assertEqual(activeTimers.size, 0, "no timers before the deferred mount")
+        host.sandbox.deferred.splice(0).forEach((fn) => fn())
+        await flushMicrotasks()
+        assertEqual(host.rpcCalls.length, 1)
+        assert(activeTimers.size >= 1, "the mounted controller keeps its countdown timer")
+
+        // Closing the panel tab unmounts the controller and clears its timer.
+        onClose({ ...host.props })
+        assertEqual(activeTimers.size, 0, "onClose releases the controller's timer")
+
+        // Reopening seeds from the window cache: the Usage segment is on screen
+        // from the first frame, before any new RPC chain settles.
+        const reopened = render(host.view, host.props)
+        assertEqual(host.rpcCalls.length, 1, "reopening made no synchronous RPC call")
+        assert(
+          treeTexts(reopened).includes("Usage"),
+          "the cached usage state seeds the reopened panel",
+        )
+        host.sandbox.deferred.splice(0).forEach((fn) => fn())
+        await flushMicrotasks()
+        assertEqual(host.rpcCalls.length, 2)
+        assert(activeTimers.size >= 1)
+
+        // Switching the session's model away from Command Code also releases it.
+        host.sessionsChanged.fire(
+          createSession({ version: 2, providerId: "openai", modelId: "gpt-x" }),
+        )
+        assertEqual(activeTimers.size, 0, "a model switch away releases the controller's timer")
+      } finally {
+        for (const handle of [...activeTimers.keys()]) {
+          realClearTimeout(handle as ReturnType<typeof setTimeout>)
+        }
+        globalThis.setTimeout = realSetTimeout
+        globalThis.clearTimeout = realClearTimeout
+      }
     },
   ],
 ])

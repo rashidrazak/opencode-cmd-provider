@@ -8,7 +8,7 @@
     ".": "./dist/index.js",
     "./server": "./dist/index.js",
     "./tui": "./dist/tui.js",
-    "./gui-experimental": "./dist/gui-experimental.cjs"
+    "./gui-experimental": "./dist/gui/plugin.toml"
   },
   "files": [
     "dist",
@@ -31,7 +31,7 @@
     "test:e2e:v2": "node tests/e2e-opencode-v2.mjs",
     "lint:secrets": "secretlint \"**/*\"",
     "build:tui": "bun scripts/build-tui.ts",
-    "build:gui": "vite build --config scripts/vite-gui.config.mjs",
+    "build:gui": "node scripts/build-gui.mjs",
     "format": "prettier --write '**/*.{ts,mjs,json,md}'",
     "format:check": "prettier --check '**/*.{ts,mjs,json,md}'",
     "refresh:fixtures": "node scripts/capture-rsc-fixtures.mjs"
@@ -60,12 +60,11 @@
     "@secretlint/secretlint-rule-pattern": "^13.1.0",
     "@types/node": "^26.6.6",
     "acorn": "^8.19.0",
+    "esbuild": "^0.28.2",
     "prettier": "^3.10.1",
     "secretlint": "^14.0.1",
     "tsx": "^4.23.15",
-    "typescript": "^7.0.2",
-    "vite": "^8.3.8",
-    "vite-plugin-solid": "^2.11.16"
+    "typescript": "^7.0.2"
   },
   "peerDependencies": {
     "@opencode-ai/plugin": "*"
