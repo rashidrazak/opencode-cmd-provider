@@ -1,15 +1,14 @@
 // src/rates-usage/gui/rows.ts — the desktop panel's view model: the shared row
-// vocabulary (src/rates-usage/panel-rows.ts) mapped onto the DOM classes the
-// GUI half renders. Pure and SDK-free, so the unit tests import it directly —
-// panel.tsx, which touches `@opencode/plugin/gui`, is only ever exercised
+// vocabulary (src/rates-usage/panel-rows.ts) mapped onto the view records the
+// Rune panel renders (`src/rates-usage/gui/render.ts` turns them into `ui.*`
+// nodes). Pure and SDK-free, so the unit tests import it directly — init.ts,
+// which touches `@opencode/plugin` and `@opencode/ui`, is only exercised
 // through the built bundle (tests/gui-panel.test.ts evaluates it the way the
 // desktop host does).
 //
 // The desktop panel always renders the out-of-the-box layout: every segment,
-// historic order. The TUI's segment settings dialog persists through host
-// storage that needs an Effect Schema (see ADR-0025); until the window entry
-// can carry one without the root effect@beta/host-4.1 split, the desktop half
-// renders the fixed default.
+// historic order. The TUI's segment settings dialog stays TUI-only; the
+// desktop half renders the fixed default (ADR-0026).
 import {
   panelRows,
   ratesUsageSegmentsV2,
@@ -20,11 +19,11 @@ import { defaultLayout } from "../segments.js"
 import type { UsagePanelState } from "../usage-panel.js"
 
 /**
- * One row as the DOM renders it. `gap` is the blank line between segments;
+ * One row as the panel renders it. `gap` is the blank line between segments;
  * `heading` the underlined segment heading; `strong` a bare emphasized line
  * (the unavailable banner); `value` a bare muted mono line (rate values,
- * subsection labels); `row` a label/value grid row; `bar` the mono usage bar
- * (`label` carries the cells, `detail` the percentage) in `tone`.
+ * subsection labels); `row` a label/value row; `bar` a usage meter (the
+ * percentage in `detail`, rendered as the host's progress bar in `tone`).
  */
 export interface GuiRowView {
   readonly kind: "gap" | "heading" | "strong" | "value" | "row" | "bar"

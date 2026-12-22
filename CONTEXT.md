@@ -47,11 +47,12 @@ translating the other. The **TUI Host** is neither — it loads the `./tui` expo
 snake_case `sidebar_content` slot, v2 reads `{ id, setup(context) }` and claims
 the dot-separated `"sidebar.content"` path, reading the `cmd` payload from
 `settings.cmd` rather than `options.cmd`. The **Desktop Host** (the OpenCode
-desktop app) is the fourth: it loads the `./gui-experimental` export — one
-prebuilt CommonJS bundle evaluated in every app window under a `require` that
-serves only the modules the app shares — and contributes the side-panel tab,
-palette command, + menu item and stylesheet through the GUI SDK's
-`Plugin.define({ setup })` (ADR-0025). See ADR-0010.
+desktop app, 2.6+) is the fourth: it resolves the `./gui-experimental` export
+to a Psychoscript `plugin.toml` manifest whose folder carries the window entry
+(`init.js`), injected with the host's `@opencode/plugin` and `@opencode/ui`
+modules, and contributes the side-panel tab (with its own + menu launcher) and
+palette command through `plugin.defineWindow` (declaring the `server-rpc`
+capability for the usage bridge). See ADR-0010 and ADR-0026.
 _Avoid_: version, runtime, platform, shim
 
 **Declared models**:
@@ -88,15 +89,15 @@ pending —` report, never a silent row drop (issue #229).
 _Avoid_: pricing table, deal feed
 
 **Rates & usage**:
-The Deals catalog plus its enrichment (v1: `model.options.cmd`, `context_over_200k` cost; v2: `settings.cmd`, a 200k context cost tier), the live usage snapshot, and their surfaces: the TUI sidebar panel and the `cmd_plan_summary` tool. A single excisable slice — removing it leaves core byte-identical.
+The Deals catalog plus its enrichment (v1: `model.options.cmd`, `context_over_200k` cost; v2: `settings.cmd`, a 200k context cost tier), the live usage snapshot, and their surfaces: the TUI sidebar panel, the desktop app's side-panel tab and the `cmd_plan_summary` tool. A single excisable slice — removing it leaves core byte-identical.
 _Avoid_: deals intelligence, deals feature, pricing UI
 
 **Rates & usage panel**:
-The Command Code section of the session sidebar: the selected model's bundled rates, allowances, deals and benchmarks plus the account's live usage, in five user-orderable segments; configured from the `/cmd-rates-usage` dialog on the TUI. The **Desktop Host** renders the same rows from the same composition (`panel-rows.ts`) as a side-panel tab in the desktop app, with the palette command and the + menu item as launchers — the fixed default layout there, because the desktop's persisted layout needs an Effect Schema the GUI bundle cannot carry (ADR-0025). See ADR-0022.
+The Command Code section of the session sidebar: the selected model's bundled rates, allowances, deals and benchmarks plus the account's live usage, in five user-orderable segments; configured from the `/cmd-rates-usage` dialog on the TUI. The **Desktop Host** renders the same rows from the same composition (`panel-rows.ts`) as a side-panel tab in the desktop app, with the palette command and the panel's built-in + menu launcher (all gated to Command Code sessions) — the fixed default layout there (every segment, no dialog). See ADR-0022 and ADR-0026.
 _Avoid_: deals panel, deals sidebar, sidebar deals
 
 **Sidebar layout**:
-The per-machine user choice of which sidebar segments render and in which order, set from the `/cmd-rates-usage` dialog (`Show, hide and reorder sidebar content`) and persisted host-side (v1 `api.kv`, v2 `ctx.storage.store`) — never part of `opencode.json` or `tui.json` configuration. Normalized on every read, so a value written by another release cannot crash the panel or hide a segment. Desktop windows render the fixed default layout: persisting there needs the GUI SDK's Effect-Schema stores, which the bundle cannot carry across the root-beta/host-4.1 split (ADR-0025). See issue #253 and ADR-0022.
+The per-machine user choice of which sidebar segments render and in which order, set from the `/cmd-rates-usage` dialog (`Show, hide and reorder sidebar content`) and persisted host-side (v1 `api.kv`, v2 `ctx.storage.store`) — never part of `opencode.json` or `tui.json` configuration. Normalized on every read, so a value written by another release cannot crash the panel or hide a segment. Desktop windows render the fixed default layout; the segment dialog is terminal-only. See issue #253 and ADR-0022.
 _Avoid_: panel config, segment settings, panel preferences
 
 **Plan identity**:

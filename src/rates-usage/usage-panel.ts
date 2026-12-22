@@ -1,15 +1,15 @@
 // src/rates-usage/usage-panel.ts — the Rates & usage segment's controller (issues
 // #244, #245): one host-agnostic mount chain, refresh policy and clock, shared by
 // every panel host. The loaders live with their hosts (v1 TUI: tui-usage.ts;
-// v2 TUI and the desktop GUI: the plugin-RPC bridge in usage-rpc.ts), so this
-// module has no credential, node or TUI-runtime dependency and may be bundled
-// into the desktop window.
+// v2 TUI: the plugin-RPC bridge in usage-rpc.ts; desktop GUI: gui/rpc.ts over
+// `Server.RpcAsync`), so this module has no credential, node or TUI-runtime
+// dependency and may be bundled into the desktop window.
 //
 // No polling: after mount, the only network triggers are a completed turn in
 // the watched session and a window roll. `turnCompleted()` is what the host
 // halves call from their own idle signal (v1 event bus / v2 data store / the
-// desktop app's server data), filtered to the session by the host, and the
-// policy is:
+// desktop GUI's `Server.OnEvent` subscription in gui/idle.ts), filtered to the
+// session by the host, and the policy is:
 //
 //   - at most one network chain per five minutes; signals arriving inside the
 //     cooldown — or while a chain is in flight — coalesce into one trailing
@@ -80,9 +80,10 @@ export interface UsageLoadOutcome {
 
 /**
  * One host half's load chain: the TUI v1 half wraps `resolveTuiCredential` +
- * `fetchUsageSnapshot`; the v2 TUI and desktop GUI halves are
- * `createUsageRpcLoader` over the plugin-RPC bridge. The controller never sees
- * which half answered.
+ * `fetchUsageSnapshot`; the v2 TUI half is `createUsageRpcLoader` over the
+ * plugin-RPC bridge (`usage-rpc.ts`); the desktop GUI half is
+ * `createDesktopUsageLoader` over `Server.RpcAsync` (`gui/rpc.ts`). The
+ * controller never sees which half answered.
  */
 export type UsageLoader = (request: UsageLoadRequest) => Promise<UsageLoadOutcome>
 

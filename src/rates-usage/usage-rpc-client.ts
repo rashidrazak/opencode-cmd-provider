@@ -1,8 +1,10 @@
 // src/rates-usage/usage-rpc-client.ts — the client half of the usage bridge
 // (ADR-0020): the loader a host that cannot resolve the credential calls the
 // plugin's own server half through. It is split from the registration
-// (`usage-rpc.ts`) so a window bundle — the OpenCode Desktop GUI panel — can
-// include it without the server's registration and fetch path.
+// (`usage-rpc.ts`) so the v2 TUI half can include it without the server's
+// registration and fetch path. (The desktop GUI half uses its own
+// `Server.RpcAsync` loader in `gui/rpc.ts` instead — the Psychoscript host has
+// no `ctx.client.rpc` subclient.)
 //
 // No credential resolution and no fallback exists here: the server half answers
 // with the connected account or the notice, never another account's numbers.
@@ -16,7 +18,7 @@ import {
   type UsageRpcInput,
 } from "./usage-rpc-protocol.js"
 
-/** The RPC subclient slice a loader drives — the TUI's and the desktop GUI's. */
+/** The RPC subclient slice a loader drives — the v2 TUI client's shape. */
 export interface UsageRpcClient {
   rpc(definition: unknown): {
     usage(input: unknown, callOptions?: { readonly signal?: AbortSignal }): Promise<unknown>

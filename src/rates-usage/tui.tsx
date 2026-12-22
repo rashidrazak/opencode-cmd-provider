@@ -9,7 +9,7 @@
 // The row vocabulary, the fixed row set, the usage controller and the layout
 // model are all host-agnostic and live outside this file
 // (`panel-rows.ts`, `usage-panel.ts`, `segments.ts`), because the OpenCode
-// Desktop GUI panel (src/rates-usage/gui/panel.tsx) renders the same rows in
+// Desktop GUI panel (src/rates-usage/gui/init.ts) renders the same rows in
 // the same order from the same enrichment payload. This module is the TUI's
 // rendering and host glue only.
 //

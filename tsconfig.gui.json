@@ -1,11 +1,9 @@
 {
   "compilerOptions": {
-    "target": "ES2022",
+    "target": "ES2021",
     "module": "ESNext",
     "moduleResolution": "bundler",
-    "jsx": "preserve",
-    "jsxImportSource": "solid-js",
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "lib": ["ES2022", "DOM"],
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "noEmit": true,
@@ -14,9 +12,5 @@
     "esModuleInterop": true,
     "types": ["node"]
   },
-  "include": [
-    "src/plugin/v2-gui-module.d.ts",
-    "src/rates-usage/gui/**/*.ts",
-    "src/rates-usage/gui/**/*.tsx"
-  ]
+  "include": ["src/plugin/v2-gui-module.d.ts", "src/rates-usage/gui/**/*.ts"]
 }

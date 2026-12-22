@@ -1,3 +1,21 @@
+## Unreleased
+
+### Fixes
+
+- **OpenCode Desktop 2.6+ panel restored (Psychoscript GUI plugin)**
+  ([ADR-0026](docs/adr/0026-psychoscript-desktop-gui.md)): OpenCode Desktop 2.6
+  (Rune) no longer loads the legacy Electron `.cjs` GUI bundle, so the
+  Command Code side panel disappeared. `./gui-experimental` now resolves to a
+  Psychoscript `plugin.toml` manifest whose folder carries `init.js` (one
+  esbuild CommonJS bundle of the same shared panel rows), contributing the
+  gated Command Code side-panel tab (its built-in launcher is the single **+**
+  menu / New tab entry) and the **Show Command Code rates and usage** palette
+  command. Live usage still rides the plugin-RPC bridge (`Server.RpcAsync`),
+  which needs the `server-rpc` capability the app asks the user to approve once
+  (Settings › Extensions › Plugins keeps the switch and Reload). The shared
+  number formatting (compact token counts and request grouping) no longer uses
+  `Intl`/`toLocaleString` (absent from the Psychoscript runtime).
+
 ## 2.5.1 - 2026-12-16
 
 Fixes the `$1 Go` plan request failure inside OpenCode after the 2.5.0 transport

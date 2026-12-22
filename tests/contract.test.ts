@@ -4,7 +4,7 @@ import { readFileSync, readdirSync, statSync, existsSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { run, assert, assertEqual } from "./harness.js"
-import { DESKTOP_SHARED_MODULES } from "./gui-shared-modules.js"
+import { isDesktopHostModule } from "./gui-shared-modules.js"
 
 const require = createRequire(import.meta.url)
 const pkg = require("../package.json") as {
@@ -57,41 +57,42 @@ run([
     },
   ],
   [
-    "exports exposes ./gui-experimental entry pointing to dist/gui-experimental.cjs",
+    "exports exposes ./gui-experimental entry pointing to the Psychoscript plugin.toml manifest",
     () => {
-      // The OpenCode Desktop GUI half (ADR-0025): the host loads the package's
-      // `./gui-experimental` export and requires it to be ONE prebuilt
-      // CommonJS file ending .cjs.
-      assertEqual(pkg.exports?.["./gui-experimental"], "./dist/gui-experimental.cjs")
+      // OpenCode Desktop 2.6 (Rune/Psychoscript, ADR-0026) resolves
+      // `./gui-experimental` to a `plugin.toml` manifest; legacy Electron
+      // `.cjs` GUI bundles are rejected by the server.
+      assertEqual(pkg.exports?.["./gui-experimental"], "./dist/gui/plugin.toml")
     },
   ],
   [
-    "dist/gui-experimental.cjs exists and requires only modules the desktop host shares",
+    "dist/gui/plugin.toml and init.js exist and require only host-injected modules",
     () => {
-      // The desktop host evaluates the bundle with a `require` that serves only
-      // the modules it shares; anything else fails the whole GUI. The deep
-      // host-evaluation lives in tests/gui-panel.test.ts; this is the wiring
-      // pin: the artifact exists, is CommonJS, and its require targets are
-      // exactly the shared SDK/runtime modules — never a node builtin.
-      const bundle = join(
-        fileURLToPath(new URL("../dist", import.meta.url)),
-        "gui-experimental.cjs",
-      )
-      assert(existsSync(bundle), `missing ${bundle} — run npm run build:gui`)
-      const code = readFileSync(bundle, "utf-8")
-      // The canonical allowlist lives in tests/gui-shared-modules.ts (what the
-      // host permits); scripts/vite-gui.config.mjs's narrower SHARED list is
-      // what this bundle must keep external.
+      // The deep host-evaluation lives in tests/gui-panel.test.ts; this is the
+      // wiring pin: the manifest and entry exist, the manifest names the
+      // contract's fixed fields, and the entry's require targets are exactly
+      // the modules the desktop host injects (@opencode/*, @rune/*) — never a
+      // node builtin or an npm package.
+      const dir = join(fileURLToPath(new URL("../dist", import.meta.url)), "gui")
+      const manifest = join(dir, "plugin.toml")
+      const entry = join(dir, "init.js")
+      assert(existsSync(manifest), `missing ${manifest} — run npm run build:gui`)
+      assert(existsSync(entry), `missing ${entry} — run npm run build:gui`)
+      const toml = readFileSync(manifest, "utf-8")
+      assert(/^id = "commandcode"$/m.test(toml), "manifest declares the plugin id")
+      assert(/^entry = "init.js"$/m.test(toml), "manifest names the entry module")
+      assert(/^capabilities = \[[^\]]*"server-rpc"/m.test(toml), "manifest requests server-rpc")
+      const code = readFileSync(entry, "utf-8")
       const targets = [...code.matchAll(/require\("([^"]+)"\)/g)].map((match) => match[1])
       assert(
         targets.length > 0,
-        "the GUI bundle must require the SDK module (tokens are identity-checked)",
+        "the GUI entry must require the host modules (@opencode/plugin, @opencode/ui)",
       )
-      const foreign = targets.filter((target) => !DESKTOP_SHARED_MODULES.includes(target as never))
+      const foreign = targets.filter((target) => !isDesktopHostModule(target))
       assertEqual(
         foreign,
         [],
-        `the GUI bundle requires modules the desktop host does not share: ${foreign.join(", ")}`,
+        `the GUI bundle requires modules the desktop host does not inject: ${foreign.join(", ")}`,
       )
     },
   ],

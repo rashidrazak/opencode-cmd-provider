@@ -779,7 +779,7 @@ function summarySection(snapshot: UsageSnapshot): RatesUsageRow[] {
     rows.push(["Tokens", compact(totals.tokens)])
   }
   if (totals?.requests !== undefined) {
-    rows.push(["Request", totals.requests.toLocaleString("en-US")])
+    rows.push(["Request", groupThousands(totals.requests)])
   }
   if (totals?.cost !== undefined) rows.push(["Total Spent", money(totals.cost)])
   if (snapshot.purchasedCredits !== undefined) {
@@ -788,9 +788,78 @@ function summarySection(snapshot: UsageSnapshot): RatesUsageRow[] {
   return rows
 }
 
-/** Compact token counts: 1135619637 → 1.14B. */
-const COMPACT = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2 })
+/**
+ * Thousands-grouped number text (`1234567` → `1,234,567`), the same output as
+ * `toLocaleString("en-US")` for the request counts this feeds. Written without
+ * `toLocaleString` because the OpenCode Desktop Psychoscript runtime has no
+ * `Intl` global — this module is bundled into the desktop GUI plugin as well
+ * as the TUI (ADR-0026).
+ */
+function groupThousands(value: number): string {
+  if (!Number.isFinite(value)) return String(value)
+  const sign = value < 0 ? "-" : ""
+  const parts = String(Math.abs(value)).split(".")
+  const whole = parts[0] ?? "0"
+  const fraction = parts[1]
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",")
+  return fraction === undefined ? `${sign}${grouped}` : `${sign}${grouped}.${fraction}`
+}
 
+/**
+ * Compact token counts, matching `Intl.NumberFormat("en-US", { notation:
+ * "compact", maximumFractionDigits: 2 })`: 1000 → 1K, 999999 → 1M,
+ * 1135619637 → 1.14B. Written without `Intl` because the OpenCode Desktop
+ * Psychoscript runtime provides no `Intl` global — this module is bundled into
+ * the desktop GUI plugin as well as the TUI (ADR-0026).
+ */
 function compact(value: number): string {
-  return COMPACT.format(value)
+  if (!Number.isFinite(value)) return String(value)
+  const units: ReadonlyArray<readonly [number, string]> = [
+    [1e3, "K"],
+    [1e6, "M"],
+    [1e9, "B"],
+    [1e12, "T"],
+  ]
+  const sign = value < 0 ? "-" : ""
+  const abs = Math.abs(value)
+  let divisor = 1
+  let suffix = ""
+  let carryDivisor: number | undefined
+  let carrySuffix: string | undefined
+  for (const [size, unitSuffix] of units) {
+    if (abs >= size) {
+      divisor = size
+      suffix = unitSuffix
+      carryDivisor = undefined
+      carrySuffix = undefined
+    } else if (carryDivisor === undefined) {
+      carryDivisor = size
+      carrySuffix = unitSuffix
+    }
+  }
+  let scaled = abs / divisor
+  // Rounding can carry into the next unit (999.999 → 1K, 999,999 → 1M).
+  if (carryDivisor !== undefined && carrySuffix !== undefined && round2(scaled) >= 1000) {
+    scaled = abs / carryDivisor
+    suffix = carrySuffix
+  }
+  return `${sign}${round2Text(scaled)}${suffix}`
+}
+
+/** Two-decimal rounded number with trailing zeros trimmed (`1.50` → `1.5`). */
+function round2Text(value: number): string {
+  return String(round2(value))
+}
+
+/**
+ * Two-decimal rounding to the nearest hundredth done on the decimal text, so
+ * binary-float ties like `1.005` round up the way `Intl.NumberFormat` does
+ * (`Math.round(1.005 * 100)` is `100`, not `101`).
+ */
+function round2(value: number): number {
+  if (!Number.isFinite(value)) return value
+  if (Math.abs(value) < 1e-6) return Math.round(value * 100) / 100
+  const shifted = Number(`${value}e2`)
+  if (!Number.isFinite(shifted)) return Math.round(value * 100) / 100
+  return Number(`${Math.round(shifted)}e-2`)
 }
