@@ -20,7 +20,7 @@ export const CLASSIFICATION_SOURCE_URLS: ReadonlyArray<string> = [
   "https://commandcode.ai/docs/plans/pro",
 ]
 
-export const CLASSIFICATION_LAST_REFRESHED = "2026-12-15"
+export const CLASSIFICATION_LAST_REFRESHED = "2026-12-26"
 
 // Active capability overrides. Empty = upstream data is truth.
 // Every entry requires a written justification naming the upstream
@@ -46,9 +46,11 @@ export const MODEL_REASONING_CAPABILITY: Readonly<Record<string, boolean>> = {
   "claude-opus-4-8": true,
   "claude-opus-5": true,
   "claude-opus-5-5": true,
+  "claude-opus-5-6": true,
   "claude-sonnet-4-6": true,
   "claude-sonnet-5": true,
   "claude-sonnet-5-5": true,
+  "claude-sonnet-5-6": true,
   "deepseek/deepseek-v4-flash": true,
   "deepseek/deepseek-v4-flash-fast": true,
   "deepseek/deepseek-v4-flash-vision-exp": true,
@@ -65,6 +67,7 @@ export const MODEL_REASONING_CAPABILITY: Readonly<Record<string, boolean>> = {
   "google/gemini-4-argon": true,
   "google/gemini-4-carbon": true,
   "google/gemini-4-neon": true,
+  "google/gemini-helium": true,
   "gpt-5.3-codex": true,
   "gpt-5.4": true,
   "gpt-5.4-mini": true,
@@ -87,9 +90,7 @@ export const MODEL_REASONING_CAPABILITY: Readonly<Record<string, boolean>> = {
   "meta/muse-ember-1.1": true,
   "meta/muse-spark-1.1": true,
   "meta/muse-spark-1.2": true,
-  "meta/muse-spark-1.2-contributor": true,
   "meta/muse-spark-1.3": true,
-  "meta/muse-spark-1.3-contributor": true,
   "meta/muse-spark-open": true,
   "meta/muse-wonder-1.0": true,
   "minimax/minimax-m3.1-flash": true,
@@ -97,6 +98,8 @@ export const MODEL_REASONING_CAPABILITY: Readonly<Record<string, boolean>> = {
   "MiniMaxAI/MiniMax-M2.5": false,
   "MiniMaxAI/MiniMax-M2.7": false,
   "MiniMaxAI/MiniMax-M3": true,
+  "mistral/mistral-5-flash": true,
+  "mistral/mistral-5-nano": true,
   "mistral/mistral-large-4": true,
   "moonshotai/Kimi-K2.5": false,
   "moonshotai/Kimi-K2.6": false,
@@ -128,11 +131,12 @@ export const MODEL_REASONING_CAPABILITY: Readonly<Record<string, boolean>> = {
   "stepfun/Step-3.7-Flash": true,
   "stepfun/Step-5": true,
   "subquadratic/subq-savant-1.4": true,
-  "subquadratic/subq-savant-1.4:free": true,
+  "subquadratic/subq-savant-1.5": true,
   "tencent/hy3-paid": true,
   "tencent/hy4": true,
   "tencent/hy4-flash": true,
   "tencent/hy4-preview": true,
+  "tencent/hy4.1-flash": true,
   "thinkingmachines/inkling": true,
   "thinkingmachines/inkling-2-mini": true,
   "thinkingmachines/inkling-2-small": true,
